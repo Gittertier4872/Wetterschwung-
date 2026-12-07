@@ -67,16 +67,18 @@ WS.daten = (() => {
   }
 
   // ========================================================================
-  // 1b. WETTERKARTE  (Raster aus 5 × 5 Punkten rund um den Ort)
+  // 1b. WETTERKARTE  (Raster aus 9 × 9 Punkten rund um den Ort)
   //     Open-Meteo nimmt mehrere Koordinaten in EINEM Abruf an.
-  //     Kosten: 1 Punkt pro Rasterpunkt → 25 Punkte.
+  //     Kosten: 1 Punkt pro Rasterpunkt → 81 Punkte (wird zwischengespeichert).
   // ========================================================================
   async function raster(ort) {
-    const SCHRITT_LAT = 0.2; // ≈ 22 km
-    const SCHRITT_LON = 0.3; // ≈ 20 km in Mitteleuropa
-    const punkte = [];
-    for (let i = -2; i <= 2; i++) {
-      for (let j = -2; j <= 2; j++) {
+    const N = 9;
+    const SCHRITT_LAT = 0.12; // ≈ 13 km
+    const SCHRITT_LON = 0.18; // ≈ 12 km in Mitteleuropa
+    const halb = (N - 1) / 2;
+    const punkte = []; // Reihenfolge: Zeile für Zeile von Süd nach Nord, je West → Ost
+    for (let i = -halb; i <= halb; i++) {
+      for (let j = -halb; j <= halb; j++) {
         punkte.push({ lat: +(ort.lat + i * SCHRITT_LAT).toFixed(3), lon: +(ort.lon + j * SCHRITT_LON).toFixed(3) });
       }
     }
@@ -89,6 +91,7 @@ WS.daten = (() => {
     });
     const liste = Array.isArray(antwort) ? antwort : [antwort];
     return {
+      n: N,
       schritt: { lat: SCHRITT_LAT, lon: SCHRITT_LON },
       zeit: liste[0].hourly.time,
       punkte: punkte.map((p, k) => ({ ...p, h: liste[k].hourly })),

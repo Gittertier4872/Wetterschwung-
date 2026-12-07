@@ -207,7 +207,7 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - Ensemble in zwei Abrufe geteilt (Modelle bis 15 Tage / Modelle bis 35 Tage); Archiv in 4 Teile (alte Jahrzehnte 30 Tage gespeichert, laufendes Jahr 1 Tag).
 - Klima-API: nur bis 2050 verfügbar – **2100 bietet Open-Meteo nicht an**.
 
-## 11. Schnee-Detektiv (Kinder)
+## 11. Schneedetektiv (Kinder)
 
 - Unterschieden: Flocken (≥ 0,1 cm Neuschnee), richtiger Schnee (≥ 1 cm), Schneedecke (≥ 1 cm liegend).
 - Zuletzt: ERA5-Archiv + letzte 7 Tage aus der Vorhersage.
@@ -234,7 +234,7 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 
 **Problem:** Nach 1–2 neuen Orten pro Stunde war das Open-Meteo-Kontingent für Archiv/Klima leer (Limit pro Gerät: 600/Min., 5.000/Std., 10.000/Tag).
 - **2050 ~4× billiger:** standardmäßig 3 von 7 Klimamodellen (EC-Earth3P-HR, MPI-ESM1-2-XR, CMCC-CM2-VHR4), Zeitraum 1991–2050 statt 1950–2050 (≈ 950 statt ≈ 3.700 Punkte). Alle 7 Modelle optional per Häkchen (≈ 2.200).
-- **Früher und 2050 auf Knopfdruck:** automatisch nur, wenn schon gespeichert (`holen(..., {nurSpeicher: true})` kostet nichts). Der Knopf nennt die Kosten in % des Tageskontingents. Kinder: „Zeitreise starten“ und „Schnee-Detektiv starten“.
+- **Früher und 2050 auf Knopfdruck:** automatisch nur, wenn schon gespeichert (`holen(..., {nurSpeicher: true})` kostet nichts). Der Knopf nennt die Kosten in % des Tageskontingents. Kinder: „Zeitreise starten“ und „Schneedetektiv starten“.
 - Kostenloses Open-Meteo nur nicht-kommerziell; für kommerzielle Nutzung bräuchte es einen API-Schlüssel auf einem Server (in `.env`, nie im Code).
 
 **Wetterkarte**
@@ -252,3 +252,14 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - **GitHub Action:** `.github/workflows/raster.yml`, täglich 02:17 UTC + Knopf „Run workflow“. Schreibt in den eigenen Zweig `raster-daten` (keine Konflikte mit `main`).
 - **App:** `js/raster.js` lädt `deutschland.json` von raw.githubusercontent.com und mittelt die bis zu 4 nächsten Punkte (≤ 80 km) mit inverser Distanzgewichtung. Ohne Datei oder außerhalb Deutschlands: einfach keine grobe Aussage.
 - **Test:** Rechenlogik mit erfundenen Daten geprüft (ohne Internet). Test-Schalter für eine lokale Datei: `localStorage.setItem('ws-raster-adresse', '/pfad.json')`.
+
+## 15. Wetterkarte neu: Isobänder + Strömung (Dez. 2026)
+
+**Wunsch:** keine Zahlen und keine Blöcke auf der Karte, subtiler, Daten besser vermitteln.
+
+- **Vergleich:** Prototyp `werkzeuge/kartenvergleich.html` mit Farbschleier, Isobändern, Strömung, Punktraster, Relief und Schraffur. An Ostsee (Sturm), Alpen, Schwarzwald, Bremen und Leipzig (Regen) getestet. Entscheidung: **Isobänder + Strömung**, Punktraster auf keinen Fall.
+- **Feste Farbskalen:** gleiche Farbe = gleicher Wert (Temperatur −15 bis 35 °C, Regen 0,1–8 mm/h, Wind 0–80 km/h). Linien alle 1 °C bzw. 5 km/h bzw. bei 0,1/0,3/0,7/1,5/3/6 mm.
+- **Raster 9 × 9** (81 Punkte, ca. 13 km Abstand) statt 5 × 5 → kostet 81 statt 25 Abrufe pro Ort (wird zwischengespeichert).
+- **Technik:** Farbbild nur für den sichtbaren Ausschnitt in Bildschirmauflösung (max. 640 px), Interpolation Catmull-Rom in zwei Schritten, Linien geglättet über das Gefälle. Strömung: bis 1.600 Teilchen in eigener Kartenebene, Farbe = dunklerer Ton der Fläche, pausiert unsichtbar; bei „Bewegung reduzieren“ stehende Linien. Ca. 15 ms pro Zeitschieber-Schritt.
+- **Werte:** beim Antippen (an genau dieser Stelle, weich interpoliert) und in der Stufen-Legende (nur Stufen, die gerade vorkommen).
+- **Schalter:** Flächen, Windlinien, 3D (Säulen bleiben, ohne Zahlen).

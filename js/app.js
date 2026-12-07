@@ -385,7 +385,7 @@
     wetterKarte = WS.visuell.wetterkarte('karte-wetter', $('#karte-legende'), ort, {
       el3d: $('#karte-wetter-3d'),
       farbenEl: $('#karte-farben'),
-      zahlenEl: $('#karte-zahlen'),
+      stroemungEl: $('#karte-stroemung'),
       knopf3d: $('#karte-3d'),
       statusEl: $('#karte-status'),
     });
@@ -405,7 +405,7 @@
       z.raster = r;
       wetterKarte.setzeDaten(r);
       if (z.jetzt) wetterKarte.setzeZeit(z.jetzt.alle.time[z.stunde]);
-      $('#karte-status').textContent = 'Raster aus 25 Punkten im Abstand von etwa 20 km. Tippe auf eine Fläche für alle Werte. Die Pfeile zeigen, wohin der Wind weht.';
+      $('#karte-status').textContent = '81 Messpunkte im Abstand von etwa 13 km, dazwischen weich verbunden.';
     } catch (e) {
       $('#karte-status').textContent = '⚠️ ' + e.message;
     }
@@ -1012,12 +1012,12 @@
       ${schneeKalenderHtml(f.mf.map((x, i) => ({ flocken: x || 0, neuschnee: f.ms[i] || 0 })))}
       <p class="hinweis-klein">≈ Grobe Werte aus einem vorberechneten Raster · Hell: Tage mit Flocken · Dunkel: Tage mit mindestens 1 cm</p>` : '';
     box.innerHTML = `
-      <h3 class="spiel-titel">❄️ Schnee-Detektiv</h3>
+      <h3 class="spiel-titel">❄️ Der Schneedetektiv</h3>
       ${grobTeil}
       <p>${f ? 'Willst du wissen, wann es <strong>zuletzt</strong> geschneit hat und wann es <strong>wieder</strong> schneit?' : 'Wann hat es hier zuletzt geschneit – und wann schneit es wieder? Dafür schauen wir in die Wetter-Geschichte.'}</p>
-      <button type="button" class="knopf lade-knopf">❄️ Schnee-Detektiv starten</button>`;
+      <button type="button" class="knopf lade-knopf">❄️ Schneedetektiv starten</button>`;
     box.querySelector('button').addEventListener('click', () => {
-      box.innerHTML = '<p>❄️ Der Schnee-Detektiv sucht … das dauert beim ersten Mal ein bisschen.</p>';
+      box.innerHTML = '<p>❄️ Der Schneedetektiv sucht … das dauert beim ersten Mal ein bisschen.</p>';
       ladeFrueher(true);
     });
   }
@@ -1078,7 +1078,7 @@
     }
 
     box.innerHTML = `
-      <h3>❄️ Schnee-Detektiv</h3>
+      <h3>❄️ Der Schneedetektiv</h3>
       <p class="kind-satz"><strong>Wann hat es zuletzt geschneit?</strong></p>
       <ul class="schnee-liste">
         <li>Ein paar Flocken: ${wannSeit1940(s.zuletzt.flocken)}</li>

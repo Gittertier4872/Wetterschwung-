@@ -601,17 +601,6 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 }
 .ebenen button[aria-pressed="true"] { background: var(--akzent); color: #fff; border-color: var(--akzent); }
 .karte.karte-wetter { margin-top: 0; height: 300px; }
-/* Werte als helle Schilder – auf jedem Untergrund lesbar */
-.raster-wert { display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.raster-wert .schild {
-  display: inline-flex; align-items: center; gap: 2px;
-  background: rgba(255, 255, 255, .92); color: #1b1b1b;
-  border: 1px solid rgba(0, 0, 0, .12); border-radius: 999px;
-  padding: 1px 7px; font-size: .78rem; font-weight: 700; line-height: 18px;
-  font-variant-numeric: tabular-nums; white-space: nowrap;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
-}
-.raster-wert .pfeil { display: inline-block; margin-right: 2px; font-weight: 700; }
 .karten-legende { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--text-leise); margin-top: .4rem; }
 .karten-legende .verlauf { flex: 1; height: 8px; border-radius: 4px; max-width: 260px; }
 
@@ -726,10 +715,21 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 
 /* Grundkarte der Wetterkarte grau und hell – die Wetterfarben stehen im Vordergrund */
 .karte-wetter .leaflet-tile-pane { filter: grayscale(1) brightness(1.12) contrast(.8); opacity: .8; }
-.karten-legende { flex-wrap: wrap; }
-.karten-legende > span:not(.verlauf) { white-space: nowrap; }
-.karten-legende .verlauf { min-width: 80px; }
-.karten-legende .leise { flex-basis: 100%; }
+.karten-legende { flex-wrap: wrap; align-items: flex-start; }
+.karten-legende > span:not(.stufen) { white-space: nowrap; }
+.karten-legende .leise { flex-basis: 100%; white-space: normal !important; }
+/* Stufen-Legende: ein Farbfeld je Isoband, Beschriftung an der Untergrenze */
+.karten-legende .stufen { display: flex; flex: 1; max-width: 340px; min-width: 160px; padding-bottom: 1.1rem; }
+.karten-legende .stufen i { flex: 1; height: 10px; position: relative; border-right: 1px solid rgba(255, 255, 255, .7); }
+.karten-legende .stufen i:first-child { border-radius: 3px 0 0 3px; }
+.karten-legende .stufen i:last-child { border-radius: 0 3px 3px 0; border-right: 0; }
+.karten-legende .stufen b {
+  position: absolute; top: 13px; left: 0; transform: translateX(-50%);
+  font-weight: 400; font-size: .72rem; font-variant-numeric: tabular-nums; color: var(--text-leise);
+}
+.karten-legende .stufen i:first-child b { transform: none; }
+/* Windlinien: eigene Ebene in der Karte (wird mitverschoben) */
+.stroemung-ebene { position: absolute; left: 0; top: 0; pointer-events: none; }
 
 /* ---- Grobe Aussage aus dem vorberechneten Raster ---- */
 .grob-box { border-left: 3px solid var(--akzent); padding: .25rem 0 .25rem 1rem; margin: 0 0 1rem; }

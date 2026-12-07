@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kartenstile im Vergleich – Wetterschwung (Prototyp)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #faf9f6; color: #1b1b1b; }
+    header { padding: 1rem 1.25rem .5rem; }
+    h1 { font-family: Georgia, serif; font-size: 1.4rem; margin: 0 0 .25rem; }
+    p.leise { color: #66625b; margin: 0 0 .75rem; font-size: .9rem; }
+    .leiste { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    .leiste button { font: inherit; padding: .35rem .8rem; border: 1px solid #e4e0d8; background: #fff; border-radius: 4px; cursor: pointer; }
+    .leiste button[aria-pressed="true"] { background: #1f4e79; color: #fff; border-color: #1f4e79; }
+    .leiste input[type=range] { width: 220px; accent-color: #1f4e79; }
+    .raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; padding: 1rem 1.25rem 2rem; }
+    figure { margin: 0; }
+    figcaption { font-size: .9rem; margin-bottom: .35rem; }
+    figcaption strong { font-family: Georgia, serif; font-size: 1.05rem; }
+    .karte { height: 340px; border: 1px solid #e4e0d8; border-radius: 4px; background: #eee; }
+    .karte .leaflet-tile-pane { filter: grayscale(1) brightness(1.12) contrast(.8); opacity: .8; }
+    .legende { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: #66625b; margin-top: .35rem; }
+    .legende .verlauf { flex: 1; max-width: 240px; height: 8px; border-radius: 4px; }
+    canvas.stroemung { position: absolute; inset: 0; pointer-events: none; z-index: 450; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Kartenstile im Vergleich</h1>
+    <p class="leise">Prototyp – gleiche Daten, verschiedene Darstellungen. <span id="ortname"></span> Raster 7 × 7 Punkte rund um den Ort (Open-Meteo, CC BY 4.0).</p>
+    <div class="leiste">
+      <button type="button" data-ebene="temperatur" aria-pressed="true">Temperatur</button>
+      <button type="button" data-ebene="niederschlag" aria-pressed="false">Niederschlag</button>
+      <button type="button" data-ebene="wind" aria-pressed="false">Wind</button>
+      <label>Stunde <input type="range" id="stunde" min="0" max="47" value="0"></label>
+      <span id="zeit"></span>
+    </div>
+  </header>
+
+  <div class="raster">
+    <figure><figcaption><strong>B · Isobänder</strong> – Farbstufen mit feinen Linien</figcaption><div id="kB" class="karte"></div></figure>
+    <figure><figcaption><strong>C · Strömung, fein</strong> – viele feine Linien mit dem Wind, Farbe nach Wert</figcaption><div id="kC" class="karte"></div></figure>
+    <figure><figcaption><strong>F · Isobänder + Strömung</strong> – Farbstufen, darüber helle Windlinien</figcaption><div id="kF" class="karte"></div></figure>
+    <figure><figcaption><strong>G · Relief</strong> – Werte als beleuchtete Landschaft, Hügel = mehr</figcaption><div id="kG" class="karte"></div></figure>
+    <figure><figcaption><strong>H · Schraffur</strong> – Atlas-Linien, dicker = mehr; beim Wind in Windrichtung</figcaption><div id="kH" class="karte"></div></figure>
+  </div>
+  <div class="legende" style="padding: 0 1.25rem 2rem"><span id="lmin"></span><span class="verlauf" id="lverlauf"></span><span id="lmax"></span></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+  // ---------------------------------------------------------------- Daten
+  // Testorte mit sehr unterschiedlicher Landschaft (Küste, Alpen, Mittelgebirge, Flusstal, Stadt)
+  const ORTE = [
+    { name: 'Berlin', lat: 52.52, lon: 13.41 },
+    { name: 'Sylt / Nordsee', lat: 54.75, lon: 8.6 },
+    { name: 'Garmisch / Alpen', lat: 47.5, lon: 11.1 },
+    { name: 'Freiburg / Schwarzwald', lat: 47.99, lon: 7.85 },
+    { name: 'Harz / Brocken', lat: 51.8, lon: 10.62 },
+    { name: 'Köln / Rhein', lat: 50.94, lon: 6.96 },
+    { name: 'Rostock / Ostsee', lat: 54.2, lon: 12.1 },
+    { name: 'Bremen', lat: 53.1, lon: 8.8 },
+    { name: 'Leipzig', lat: 51.34, lon: 12.37 },
+  ];
+  // Testhilfe (ohne Knöpfe): zeige(ortIndex, 'wind', '2026-12-07T22:00') in der Konsole
+  async function zeige(i, e, zeit) {
+    await ortWechseln(ORTE[i]);
+    if (zeit) { stunde = Math.max(0, daten[0].hourly.time.indexOf(zeit)); document.getElementById('stunde').value = stunde; }
+    document.querySelector('[data-ebene=' + e + ']').click();
+  }
+  let ORT = ORTE[0];
+  const N = 7, DLAT = 0.15, DLON = 0.22; // ca. 17 km Abstand, ~100 km Ausschnitt
+  let punkte = [], grenzen = null;
+  function ortSetzen(o) {
+    ORT = o; punkte = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++)
+      punkte.push({ lat: +(o.lat + (i - 3) * DLAT).toFixed(3), lon: +(o.lon + (j - 3) * DLON).toFixed(3), i, j });
+    grenzen = L.latLngBounds([o.lat - 3 * DLAT, o.lon - 3 * DLON], [o.lat + 3 * DLAT, o.lon + 3 * DLON]);
+  }
+
+  // Feste (absolute) Farbskalen: gleiche Farbe = gleicher Wert, an jedem Tag und Ort.
+  // stopps: [Wert, Farbe]; gedämpfte Töne, damit die Karte darunter lesbar bleibt.
+  const EBENEN = {
+    temperatur: { feld: 'temperature_2m', einheit: '°C', linienAbstand: 1, stopps: [
+      [-15, '#3d4f8f'], [-5, '#5d86bd'], [0, '#86b4d6'], [5, '#9fcdbf'], [10, '#cfd9a0'],
+      [15, '#efd08a'], [20, '#eda96a'], [25, '#de7a4e'], [30, '#bf4639'], [35, '#86203a']] },
+    niederschlag: { feld: 'precipitation', einheit: 'mm/h', linienAbstand: null, stopps: [
+      [0, '#9cc3e0'], [0.2, '#7fb0d8'], [1, '#4f8fc6'], [3, '#2f64a8'], [8, '#4b3a8f']] },
+    wind: { feld: 'wind_speed_10m', einheit: 'km/h', linienAbstand: 5, stopps: [
+      [0, '#e6efe0'], [10, '#bcd7b0'], [20, '#86b98a'], [35, '#4f8f6c'], [55, '#2c5f55'], [80, '#5a3b6e']] },
+  };
+  let ebene = 'temperatur', stunde = 0, daten = null;
+
+  async function laden() {
+    const p = new URLSearchParams({
+      latitude: punkte.map((x) => x.lat).join(','), longitude: punkte.map((x) => x.lon).join(','),
+      hourly: 'temperature_2m,precipitation,wind_speed_10m,wind_direction_10m', forecast_days: 2, timezone: 'auto',
+    });
+    // 30 Minuten zwischenspeichern: jedes Neuladen würde sonst ~49 Abrufe vom Kontingent kosten
+    const schluessel = 'kv-' + ORT.lat + ',' + ORT.lon, alt = JSON.parse(sessionStorage.getItem(schluessel) || 'null');
+    if (alt && Date.now() - alt.zeit < 30 * 60e3) daten = alt.daten;
+    else {
+      const r = await fetch('https://api.open-meteo.com/v1/forecast?' + p);
+      daten = await r.json();
+      if (Array.isArray(daten)) sessionStorage.setItem(schluessel, JSON.stringify({ zeit: Date.now(), daten }));
+    }
+    // Start bei der aktuellen Stunde
+    const jetzt = new Date().toISOString().slice(0, 13);
+    stunde = Math.max(0, daten[0].hourly.time.findIndex((t) => t >= jetzt.slice(0, 13)));
+    document.getElementById('stunde').value = stunde;
+  }
+
+  // Wert-Gitter für die aktuelle Ebene/Stunde: gitter[i][j]
+  function gitter(feld) {
+    const g = Array.from({ length: N }, () => Array(N).fill(0));
+    punkte.forEach((p, k) => (g[p.i][p.j] = daten[k].hourly[feld][stunde] ?? 0));
+    return g;
+  }
+  function windGitter() {
+    const u = Array.from({ length: N }, () => Array(N).fill(0)), v = u.map((z) => z.slice());
+    punkte.forEach((p, k) => {
+      const s = daten[k].hourly.wind_speed_10m[stunde] || 0, d = (daten[k].hourly.wind_direction_10m[stunde] || 0) * Math.PI / 180;
+      u[p.i][p.j] = -s * Math.sin(d); v[p.i][p.j] = -s * Math.cos(d); // Richtung, WOHIN der Wind weht
+    });
+    return { u, v };
+  }
+
+  // Weiche Interpolation (Catmull-Rom, bikubisch) zwischen den Rasterpunkten
+  function cr(p0, p1, p2, p3, t) {
+    return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+  }
+  function wertBei(g, x, y) { // x,y in Gitterkoordinaten 0..N-1 (x = j, y = i)
+    const xi = Math.floor(x), yi = Math.floor(y), tx = x - xi, ty = y - yi;
+    const a = (i, j) => g[Math.min(N - 1, Math.max(0, i))][Math.min(N - 1, Math.max(0, j))];
+    const zeilen = [-1, 0, 1, 2].map((dy) => cr(a(yi + dy, xi - 1), a(yi + dy, xi), a(yi + dy, xi + 1), a(yi + dy, xi + 2), tx));
+    return cr(zeilen[0], zeilen[1], zeilen[2], zeilen[3], ty);
+  }
+  const hex = (c) => [1, 3, 5].map((n) => parseInt(c.slice(n, n + 2), 16));
+  // Farbe zu einem echten Messwert (nicht zu einem Anteil): feste Skala aus EBENEN
+  function farbeVon(w) {
+    const s = EBENEN[ebene].stopps;
+    if (w <= s[0][0]) return hex(s[0][1]);
+    for (let i = 1; i < s.length; i++) if (w <= s[i][0]) {
+      const k = (w - s[i - 1][0]) / (s[i][0] - s[i - 1][0]), a = hex(s[i - 1][1]), b = hex(s[i][1]);
+      return [0, 1, 2].map((n) => Math.round(a[n] + (b[n] - a[n]) * k));
+    }
+    return hex(s[s.length - 1][1]);
+  }
+  const glatt = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // weicher, runder Rand: 1 in der Mitte, 0 außen (px,py in 0..W)
+  const vignette = (px, py, W) => 1 - glatt(0.34, 0.5, Math.hypot(px / W - 0.5, py / W - 0.5));
+  // Deckkraft je Wert: Regen erst ab spürbaren Mengen, Wind erst ab merklichem Wind sichtbar
+  function deckkraft(w) {
+    if (ebene === 'niederschlag') return glatt(0.05, 0.6, w);
+    if (ebene === 'wind') return 0.35 + 0.65 * glatt(5, 40, w);
+    return 1;
+  }
+
+  // ---------------------------------------------------------------- Karten
+  function neueKarte(id) {
+    const k = L.map(id, { scrollWheelZoom: false, zoomControl: false, attributionControl: false, zoomSnap: 0.25 }).setView([ORT.lat, ORT.lon], 8);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(k);
+    return k;
+  }
+  // Ausschnitt etwas kleiner als das Raster: die Farbe füllt die Karte, die Ränder blenden außerhalb aus
+  const einpassen = () => Object.values(karten).forEach((k) => {
+    k.invalidateSize({ pan: false });
+    // Zoom so wählen, dass der Kartenausschnitt komplett im Raster liegt (inside = true)
+    k.setView(grenzen.getCenter(), k.getBoundsZoom(grenzen.pad(-0.06), true), { animate: false });
+  });
+  // alle Karten gemeinsam bewegen
+  let sync = false;
+  function koppeln() {
+    Object.values(karten).forEach((k) => k.on('move', () => {
+      if (sync) return; sync = true;
+      Object.values(karten).forEach((o) => o !== k && o.setView(k.getCenter(), k.getZoom(), { animate: false }));
+      sync = false;
+    }));
+  }
+
+  // Ein Bild (Canvas) als Kartenebene über den Rasterbereich
+  const bildEbenen = {};
+  function bildSetzen(name, canvas) {
+    if (bildEbenen[name]) bildEbenen[name].remove();
+    bildEbenen[name] = L.imageOverlay(canvas.toDataURL(), grenzen, { opacity: 1 }).addTo(karten[name]);
+  }
+
+  // Rand-Ausblendung (rechteckig, schmal) – das Raster ist größer als der Kartenausschnitt
+  const randBlende = (px, py, W) => glatt(0, 0.1, Math.min(px, py, W - 1 - px, W - 1 - py) / W);
+  const gitterXY = (px, py, W) => [px / (W - 1) * (N - 1), (1 - py / (W - 1)) * (N - 1)];
+  const neueLeinwand = (W) => { const c = document.createElement('canvas'); c.width = c.height = W; return c; };
+
+  // Werte für ein Bild W×W einmal berechnen (bikubisch zwischen den Rasterpunkten)
+  function feld(g, W) {
+    const f = new Float32Array(W * W);
+    for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) { const [x, y] = gitterXY(px, py, W); f[py * W + px] = wertBei(g, x, y); }
+    return f;
+  }
+  // Örtliche Spanne für Relief und Schraffur (mit Mindestspanne, sonst wird Rauschen übertrieben)
+  function spanne(f) {
+    let lo = Infinity, hi = -Infinity; for (const w of f) { if (w < lo) lo = w; if (w > hi) hi = w; }
+    const min = { temperatur: 3, niederschlag: 1, wind: 12 }[ebene];
+    if (hi - lo < min) { const m = (hi + lo) / 2; lo = m - min / 2; hi = m + min / 2; }
+    if (ebene !== 'temperatur') lo = Math.max(0, Math.min(lo, 0));
+    return [lo, hi];
+  }
+
+  // Stufe zu einem Wert: Temperatur je 1 °C, Wind je 5 km/h, Regen nach Schwellen
+  const REGEN_STUFEN = [0.1, 0.3, 0.7, 1.5, 3, 6];
+  function stufeVon(w) {
+    const e = EBENEN[ebene];
+    if (e.linienAbstand) return Math.floor(w / e.linienAbstand);
+    let i = 0; while (i < REGEN_STUFEN.length && w >= REGEN_STUFEN[i]) i++; return i;
+  }
+  function stufenMitte(s) {
+    const e = EBENEN[ebene];
+    if (e.linienAbstand) return (s + 0.5) * e.linienAbstand;
+    return s === 0 ? 0 : (REGEN_STUFEN[s - 1] + (REGEN_STUFEN[s] ?? REGEN_STUFEN[s - 1] * 2)) / 2;
+  }
+
+  // Isobänder – flächige Stufen, feine Linien im dunkleren Ton derselben Farbe
+  function baender(g, staerke = 0.42) {
+    const W = 520, c = neueLeinwand(W), ctx = c.getContext('2d'), bild = ctx.createImageData(W, W);
+    const f = feld(g, W), band = new Int16Array(W * W);
+    for (let k = 0; k < W * W; k++) band[k] = stufeVon(f[k]);
+    for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) {
+      const k = py * W + px, s = band[k], o = k * 4, m = stufenMitte(s), kante = randBlende(px, py, W);
+      if (ebene === 'niederschlag' && s === 0) continue;
+      const linie = (px < W - 1 && band[k + 1] !== s) || (py < W - 1 && band[k + W] !== s);
+      const [r, gg, b] = farbeVon(m);
+      if (linie) { bild.data[o] = r * 0.55; bild.data[o + 1] = gg * 0.55; bild.data[o + 2] = b * 0.55; bild.data[o + 3] = 190 * kante; continue; }
+      bild.data[o] = r; bild.data[o + 1] = gg; bild.data[o + 2] = b; bild.data[o + 3] = 255 * staerke * deckkraft(m) * kante;
+    }
+    ctx.putImageData(bild, 0, 0);
+    return c;
+  }
+
+  // G: Relief – das Wertefeld wird wie eine Landschaft von Nordwesten beleuchtet
+  function zeichneG(g) {
+    const W = 420, c = neueLeinwand(W), ctx = c.getContext('2d'), bild = ctx.createImageData(W, W);
+    const f = feld(g, W), [lo, hi] = spanne(f), hoehe = 38; // Überhöhung in Pixeln
+    const lx = -0.55, ly = -0.55, lz = 0.63; // Lichtrichtung (oben links)
+    const z = (k) => (f[k] - lo) / (hi - lo) * hoehe;
+    for (let py = 1; py < W - 1; py++) for (let px = 1; px < W - 1; px++) {
+      const k = py * W + px, o = k * 4, w = f[k];
+      const dx = (z(k + 1) - z(k - 1)) / 2, dy = (z(k + W) - z(k - W)) / 2;
+      const n = Math.hypot(dx, dy, 1), licht = (-dx * lx - dy * ly + lz) / n; // 0..1
+      const ton = 0.78 + 0.42 * licht, [r, gg, b] = farbeVon(w);
+      bild.data[o] = Math.min(255, r * ton); bild.data[o + 1] = Math.min(255, gg * ton); bild.data[o + 2] = Math.min(255, b * ton);
+      bild.data[o + 3] = 255 * 0.55 * deckkraft(w) * randBlende(px, py, W);
+    }
+    ctx.putImageData(bild, 0, 0);
+    bildSetzen('G', c);
+  }
+
+  // H: Schraffur – Linien wie im gedruckten Atlas; dicker = mehr, Richtung beim Wind = Windrichtung
+  function zeichneH(g, wind) {
+    const W = 560, c = neueLeinwand(W), ctx = c.getContext('2d'), bild = ctx.createImageData(W, W);
+    const f = feld(g, W), [lo, hi] = spanne(f), abstand = 6;
+    let winkel = Math.PI / 4;
+    if (ebene === 'niederschlag') winkel = Math.PI * 0.36;
+    if (ebene === 'wind') { // mittlere Windrichtung; Linien verlaufen MIT dem Wind
+      let u = 0, v = 0; wind.u.flat().forEach((x) => (u += x)); wind.v.flat().forEach((x) => (v += x));
+      winkel = Math.atan2(-v, u) + Math.PI / 2;
+    }
+    const cs = Math.cos(winkel), sn = Math.sin(winkel);
+    for (let py = 0; py < W; py++) for (let px = 0; px < W; px++) {
+      const k = py * W + px, o = k * 4, w = f[k], t = (w - lo) / (hi - lo);
+      const s = (px * cs + py * sn) / abstand, d = Math.abs(s - Math.floor(s) - 0.5); // 0 = Linienmitte
+      const halb = 0.04 + 0.2 * Math.max(0, Math.min(1, t));
+      const a = 1 - glatt(halb - 0.06, halb + 0.06, d);
+      if (a <= 0) continue;
+      const [r, gg, b] = farbeVon(w);
+      bild.data[o] = r * 0.82; bild.data[o + 1] = gg * 0.82; bild.data[o + 2] = b * 0.82;
+      bild.data[o + 3] = 255 * a * 0.7 * deckkraft(w) * randBlende(px, py, W);
+    }
+    ctx.putImageData(bild, 0, 0);
+    bildSetzen('H', c);
+  }
+
+  // Strömung: animierte Linien, folgen dem Wind. Eine Instanz je Karte.
+  const stroeme = [];
+  function stroemung(name, opt) {
+    const k = karten[name], el = k.getContainer(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const S = { k, opt, teilchen: [], canvas: document.createElement('canvas') };
+    S.canvas.className = 'stroemung'; el.appendChild(S.canvas); S.ctx = S.canvas.getContext('2d');
+    const groesse = () => {
+      S.canvas.width = el.clientWidth * dpr; S.canvas.height = el.clientHeight * dpr;
+      S.canvas.style.width = el.clientWidth + 'px'; S.canvas.style.height = el.clientHeight + 'px';
+      S.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); S.teilchen = [];
+      S.anzahl = Math.round(el.clientWidth * el.clientHeight / opt.dichte);
+    };
+    groesse(); k.on('move zoom resize', groesse);
+    const neu = () => ({ x: Math.random() * (N - 1), y: Math.random() * (N - 1), alter: 0, leben: 70 + Math.random() * 70 });
+    const zuPunkt = (x, y) => k.latLngToContainerPoint([grenzen.getSouth() + y / (N - 1) * (grenzen.getNorth() - grenzen.getSouth()), grenzen.getWest() + x / (N - 1) * (grenzen.getEast() - grenzen.getWest())]);
+    S.schritt = () => {
+      if (!C.wind) return;
+      const ctx = S.ctx, b = S.canvas.width / dpr, h = S.canvas.height / dpr;
+      ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = `rgba(0,0,0,${opt.nachleuchten})`; ctx.fillRect(0, 0, b, h);
+      ctx.globalCompositeOperation = 'source-over';
+      while (S.teilchen.length < S.anzahl) { const p = neu(); p.alter = Math.random() * p.leben; S.teilchen.push(p); }
+      ctx.lineWidth = opt.breite; ctx.lineCap = 'round';
+      for (const p of S.teilchen) {
+        const x = p.x, y = p.y;
+        if (x < 0 || y < 0 || x > N - 1 || y > N - 1 || p.alter > p.leben) { Object.assign(p, neu()); continue; }
+        const u = wertBei(C.wind.u, x, y), v = wertBei(C.wind.v, x, y), st = Math.hypot(u, v) || 1;
+        const tempo = 0.0035 + 0.0007 * st; // auch schwacher Wind bleibt sichtbar
+        p.x += u / st * tempo; p.y += v / st * tempo; p.alter++;
+        const a = zuPunkt(x, y), z = zuPunkt(p.x, p.y), w = wertBei(C.g, x, y);
+        const blende = glatt(0, 0.1, Math.min(x, y, N - 1 - x, N - 1 - y) / (N - 1)) * Math.min(1, p.alter / 10, (p.leben - p.alter) / 15);
+        let farbe;
+        if (opt.weiss) farbe = `rgba(255,255,255,${0.8 * blende})`;
+        else {
+          const [r, gg, bb] = ebene === 'niederschlag' && w < 0.05 ? [130, 130, 130] : farbeVon(w);
+          const staerke = ebene === 'wind' ? 0.45 + 0.55 * glatt(3, 35, st) : 0.85;
+          farbe = `rgba(${Math.round(r * 0.72)},${Math.round(gg * 0.72)},${Math.round(bb * 0.72)},${staerke * blende})`;
+        }
+        ctx.strokeStyle = farbe; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(z.x, z.y); ctx.stroke();
+      }
+    };
+    stroeme.push(S);
+  }
+  const C = { g: null, wind: null };
+  (function schleife() { requestAnimationFrame(schleife); stroeme.forEach((S) => S.schritt()); })();
+
+  function zeichnen() {
+    if (!daten) return;
+    const e = EBENEN[ebene], g = gitter(e.feld);
+    C.g = g; C.wind = windGitter();
+    bildSetzen('B', baender(g));
+    bildSetzen('F', baender(g, 0.5));
+    zeichneG(g); zeichneH(g, C.wind);
+    document.getElementById('zeit').textContent = daten[0].hourly.time[stunde].replace('T', ' ') + ' Uhr';
+    const s = e.stopps;
+    document.getElementById('lmin').textContent = `${s[0][0]} ${e.einheit}`;
+    document.getElementById('lmax').textContent = `${s.at(-1)[0]} ${e.einheit}`;
+    document.getElementById('lverlauf').style.background = `linear-gradient(90deg, ${s.map(([w, f]) => `${f} ${(w - s[0][0]) / (s.at(-1)[0] - s[0][0]) * 100}%`).join(',')})`;
+  }
+
+  document.querySelectorAll('[data-ebene]').forEach((b) => b.addEventListener('click', () => {
+    ebene = b.dataset.ebene;
+    document.querySelectorAll('[data-ebene]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    zeichnen();
+  }));
+  document.getElementById('stunde').addEventListener('input', (e) => { stunde = +e.target.value; zeichnen(); });
+
+  async function ortWechseln(o) {
+    ortSetzen(o); einpassen();
+    document.getElementById('ortname').textContent = 'Ort: ' + o.name + '.';
+    document.getElementById('zeit').textContent = 'lädt …';
+    await laden(); stroeme.forEach((S) => (S.teilchen = [])); zeichnen();
+  }
+  ortSetzen(ORTE[0]);
+  const karten = { B: neueKarte('kB'), C: neueKarte('kC'), F: neueKarte('kF'), G: neueKarte('kG'), H: neueKarte('kH') };
+  koppeln();
+  stroemung('C', { dichte: 60, breite: 0.9, nachleuchten: 0.96 });
+  stroemung('F', { dichte: 110, breite: 0.8, nachleuchten: 0.95, weiss: true });
+  ortWechseln(ORTE[0]);
+  </script>
+</body>
+</html>
