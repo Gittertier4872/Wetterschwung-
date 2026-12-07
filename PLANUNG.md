@@ -13,7 +13,7 @@ Stand der Planung: 07.12.2026 (wird laufend ergänzt)
 | Thema | Entscheidung |
 |---|---|
 | Art der App | Web-App (HTML, CSS, JavaScript), läuft im Browser |
-| Code-Aufbau | Getrennte Dateien: `index.html`, `style.css`, `app.js` (später ggf. weitere JS-Module) |
+| Code-Aufbau | Getrennte Dateien: `index.html`, `vergleich.html`, `style.css`, `app.js` + gemeinsame JS-Module (z. B. API-Abrufe, Zwischenspeicher), die beide Seiten nutzen |
 | Bibliotheken | Chart.js (Diagramme), Leaflet + OpenStreetMap (Karte), beide über CDN |
 | Ortswahl | Suchfeld (Geocoding-API) **und** Klick auf die Karte |
 | Startort | Zuletzt gewählter Ort (gespeichert im Browser, `localStorage`), beim ersten Start ein Standardort |
@@ -118,11 +118,29 @@ Suchfeld mit Vorschlägen + Karte zum Anklicken. Umschalter Profi/Kind.
 | Referenz „eingetreten“ | **Kombiniert:** ERA5-Reanalyse, wo verfügbar (älter als ca. 5 Tage); für die letzten Tage die aktuellste Modellanalyse (Previous Day 0), als *vorläufig* markiert |
 | Auswertungszeiträume | **Liste + Zeitstrahl, miteinander verbunden:** Zeiträume mit Name, Start, Ende und Farbe; Vorlagen (letzte 7/30/90 Tage) per Klick; eigene per „+ Zeitraum“ oder durch Aufziehen auf dem Zeitstrahl; Ergebnisse nebeneinander; gespeichert im Browser |
 
-## 6. Startort
+## 6. Standortvergleich (eigene Seite `vergleich.html`)
+
+Öffnet sich per Button in einem neuen Browser-Tab. Hauptseite und Vergleich
+lassen sich nebeneinanderlegen.
+
+| Thema | Entscheidung |
+|---|---|
+| Anzahl Orte | Beliebig viele, jeder Ort mit fester Farbe und optional eigenem Namen („Oma in München“) |
+| Bereiche | Jetzt & 7 Tage, Szenarien, Prognose-Genauigkeit, Früher & 2050 |
+| Hauptdarstellung | **Karte mit Werten:** alle Orte als Punkte, eingefärbt nach Wert oder Unterschied |
+| Unterschiedsansicht | Vier Bezugsarten zur Auswahl: |
+| | • **Bezugsort:** ein Ort ist die Basis („+2,3 °C wärmer als Zuhause“) |
+| | • **Mittel aller Orte:** Abweichung vom Durchschnitt der gewählten Orte |
+| | • **Paarweise:** zwei Orte auswählen, A minus B |
+| | • **Eigenes Klima:** Abweichung vom eigenen Normalwert („Wo ist es heute am ungewöhnlichsten?“) |
+| API-Grenze | Zwischenspeicher im Browser (z. B. 1 Stunde); vor großen Abfragen zeigt die App die Zahl der nötigen Abrufe und fragt nach |
+| Kinder-Modus | **Wetter-Duell** (Gewinner-Pokal pro Kategorie: „Wärmer: Oma in München“) und **Koffer-Packen** („Was muss in den Koffer, wenn wir nach Hamburg fahren?“) |
+
+## 7. Startort
 
 Beim allerersten Start fragt die App einmal nach dem Standort.
 Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählte Ort.
 
-## 7. Offene Fragen
+## 8. Offene Fragen
 
 - (werden in den nächsten Fragerunden ergänzt)
