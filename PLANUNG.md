@@ -109,9 +109,20 @@ Suchfeld mit Vorschlägen + Karte zum Anklicken. Umschalter Profi/Kind.
 - Previous-Runs-Daten für die meisten Modelle erst ab Januar 2024
 - Historische „echte“ Werte (ERA5) erst mit ca. 5 Tagen Verzögerung
 
-## 5. Offene Fragen
+## 5. Auswertung der Prognose-Genauigkeit (Details)
 
-- Welches Fehlermaß bestimmt die Trefferquote und die Gewichte?
-- Was gilt als „eingetreten“ (Vergleichswert) für die letzten 5 Tage?
-- Wie werden die frei wählbaren Auswertungszeiträume bedient?
-- Standardort beim ersten Start?
+| Thema | Entscheidung |
+|---|---|
+| Fehlermaß | **RMSE** (Wurzel des mittleren quadrierten Fehlers); bestraft große Ausreißer stärker |
+| Modell-Gewicht im Topf | Gewicht ∝ 1 / RMSE², normiert auf Summe 1 (pro Variable) |
+| Referenz „eingetreten“ | **Kombiniert:** ERA5-Reanalyse, wo verfügbar (älter als ca. 5 Tage); für die letzten Tage die aktuellste Modellanalyse (Previous Day 0), als *vorläufig* markiert |
+| Auswertungszeiträume | **Liste + Zeitstrahl, miteinander verbunden:** Zeiträume mit Name, Start, Ende und Farbe; Vorlagen (letzte 7/30/90 Tage) per Klick; eigene per „+ Zeitraum“ oder durch Aufziehen auf dem Zeitstrahl; Ergebnisse nebeneinander; gespeichert im Browser |
+
+## 6. Startort
+
+Beim allerersten Start fragt die App einmal nach dem Standort.
+Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählte Ort.
+
+## 7. Offene Fragen
+
+- (werden in den nächsten Fragerunden ergänzt)
