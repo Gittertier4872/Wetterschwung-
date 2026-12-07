@@ -20,19 +20,19 @@
   // bereich: für die Kostenschätzung · temp: true → "eigenes Klima" möglich
   const KENNZAHLEN = {
     temp_jetzt: {
-      name: 'Temperatur jetzt', einheit: '°C', bereich: 'jetzt', temp: true,
+      name: 'Temperatur jetzt', einheit: '°C', bereich: 'jetzt', temp: true, skala: [-20, 40], diff: 15,
       wert: async (o) => (await jetztVon(o)).aktuell.temperature_2m,
     },
     tmax_morgen: {
-      name: 'Höchstwert morgen', einheit: '°C', bereich: 'jetzt', temp: true,
+      name: 'Höchstwert morgen', einheit: '°C', bereich: 'jetzt', temp: true, skala: [-20, 40], diff: 15,
       wert: async (o) => (await jetztVon(o)).tage.temperature_2m_max[1],
     },
     regen_7: {
-      name: 'Niederschlag nächste 7 Tage', einheit: 'mm', bereich: 'jetzt',
+      name: 'Niederschlag nächste 7 Tage', einheit: 'mm', bereich: 'jetzt', skala: [0, 100], diff: 50,
       wert: async (o) => (await jetztVon(o)).tage.precipitation_sum.reduce((a, b) => a + (b || 0), 0),
     },
     regen_wkt_morgen: {
-      name: 'Regenwahrscheinlichkeit morgen (Szenarien)', einheit: '%', bereich: 'szenarien',
+      name: 'Regenwahrscheinlichkeit morgen (Szenarien)', einheit: '%', bereich: 'szenarien', skala: [0, 100], diff: 100,
       wert: async (o) => {
         const s = D.szenarien(await D.ensembleRoh(o), 'precipitation');
         const t = s.tage[1];
@@ -40,22 +40,22 @@
       },
     },
     rmse_bestes: {
-      name: 'Prognosefehler des besten Modells (14 Tage)', einheit: '°C', bereich: 'genauigkeit',
+      name: 'Prognosefehler des besten Modells (14 Tage)', einheit: '°C', bereich: 'genauigkeit', skala: [0, 6], diff: 3,
       wert: async (o) => {
         const g = await D.genauigkeit(o, { start: D.vorTagen(14), ende: D.vorTagen(1) });
         return Math.min(...g.modelle.map((m) => m.rmseMittel ?? Infinity));
       },
     },
     trend: {
-      name: 'Erwärmungstrend seit 1940 (pro Jahrzehnt)', einheit: '°C', bereich: 'frueher',
+      name: 'Erwärmungstrend seit 1940 (pro Jahrzehnt)', einheit: '°C', bereich: 'frueher', skala: [0, 0.6], diff: 0.3,
       wert: async (o) => (await D.frueher(o)).trendProJahrzehnt,
     },
     erwaermung_2050: {
-      name: 'Erwärmung 2041–2050 vs. 1991–2020', einheit: '°C', bereich: 'zukunft',
+      name: 'Erwärmung 2041–2050 vs. 1991–2020', einheit: '°C', bereich: 'zukunft', skala: [0, 3], diff: 1.5,
       wert: async (o) => (await D.zukunft(o)).erwaermung.mittel,
     },
     heisse_tage_2050: {
-      name: 'Heiße Tage pro Jahr 2041–2050', einheit: 'Tage', bereich: 'zukunft',
+      name: 'Heiße Tage pro Jahr 2041–2050', einheit: 'Tage', bereich: 'zukunft', skala: [0, 40], diff: 20,
       wert: async (o) => (await D.zukunft(o)).heisseTage.zukunft,
     },
   };
@@ -109,11 +109,11 @@
   }
 
   // ---- Karte ---------------------------------------------------------------
-  /** Farbe für einen Wert: Unterschiede blau↔rot um 0, absolute Werte hell→dunkel */
-  function farbskala(liste, divergierend) {
-    const zahlen = liste.filter((x) => x !== null && Number.isFinite(x));
+  /** Farbe für einen Wert: Unterschiede blau↔rot um 0, absolute Werte blau→rot.
+   *  Feste Skala je Kennzahl – gleiche Farbe bedeutet immer denselben Wert. */
+  function farbskala(kz, divergierend) {
     if (divergierend) {
-      const m = Math.max(0.1, ...zahlen.map(Math.abs));
+      const m = kz.diff;
       return {
         min: -m, max: m,
         farbe: (x) => {
@@ -124,12 +124,11 @@
         verlauf: 'linear-gradient(90deg, rgb(40,100,230), rgb(230,230,230), rgb(220,50,40))',
       };
     }
-    const min = Math.min(...zahlen);
-    const max = Math.max(...zahlen);
+    const [min, max] = kz.skala;
     return {
       min, max,
       farbe: (x) => {
-        const a = max > min ? (x - min) / (max - min) : 0.5;
+        const a = Math.max(0, Math.min(1, (x - min) / (max - min)));
         return `hsl(${Math.round(220 - a * 220)}, 75%, ${Math.round(55 - a * 10)}%)`;
       },
       verlauf: 'linear-gradient(90deg, hsl(220,75%,55%), hsl(110,75%,50%), hsl(0,75%,45%))',
@@ -139,7 +138,7 @@
   function punkteZeigen(anzeige) {
     ebene.clearLayers();
     const l = orte();
-    const skala = anzeige ? farbskala([...anzeige.values()], anzeige.divergierend) : null;
+    const skala = anzeige ? farbskala(anzeige.kennzahl, anzeige.divergierend) : null;
     for (const o of l) {
       const w = anzeige ? anzeige.get(o.id) : undefined;
       const hatWert = w !== undefined && w !== null && Number.isFinite(w);
@@ -206,6 +205,7 @@
     const l = orte();
     const anzeige = new Map();
     anzeige.einheit = kz.einheit;
+    anzeige.kennzahl = kz;
     anzeige.divergierend = bezug !== 'keiner';
     $('#paar-ergebnis').textContent = '';
 

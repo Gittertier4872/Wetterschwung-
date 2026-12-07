@@ -79,7 +79,7 @@
     if (zentrieren) karte.setView([ort.lat, ort.lon], 9);
     if (wetterKarte) wetterKarte.setzeOrt(ort);
     abspielenStopp();
-    Object.assign(z, { jetzt: null, stunde: 0, raster: null, ensemble: null, gewichte: null, gewichteQuelle: null, frueher: null, zukunft: null, schnee: null });
+    Object.assign(z, { jetzt: null, stunde: 0, null: 0, reihe: null, raster: null, ensemble: null, gewichte: null, gewichteQuelle: null, frueher: null, zukunft: null, schnee: null });
     z.genauigkeit = new Map();
     allesLaden();
     document.querySelector('#jetzt').scrollIntoView({ behavior: 'smooth' });
@@ -130,6 +130,8 @@
       const j = await WS.daten.jetzt(o);
       if (veraltet(o)) return;
       z.jetzt = j;
+      z.reihe = j.alle; // Stunden für den Zeitschieber (später evtl. mit Vergangenheit davor)
+      z.null = 0; // Position von "jetzt" in z.reihe
       z.stunde = 0;
       delete $('#tage').dataset.fertig;
       zeitschieberEinrichten();
@@ -141,10 +143,11 @@
     }
   }
 
-  // ---- Werte zu einer bestimmten Stunde (0 = jetzt) ------------------------
+  // ---- Werte zu einer bestimmten Stunde (z.null = jetzt) -------------------
   function werteZurStunde(i) {
-    const { aktuell: a, alle: h } = z.jetzt;
-    if (i === 0) return { ...a, zeit: a.time };
+    const a = z.jetzt.aktuell;
+    const h = z.reihe;
+    if (i === z.null) return { ...a, zeit: a.time };
     const w = (feld) => h[feld][i];
     return {
       zeit: h.time[i],
@@ -164,7 +167,7 @@
 
   function jetztZeigen() {
     const { tage: t } = z.jetzt;
-    const i = ui.modus() === 'profi' ? z.stunde : 0;
+    const i = ui.modus() === 'profi' ? z.stunde : z.null;
     const a = werteZurStunde(i);
     const c = WS.wettercodes.von(a.weather_code, a.is_day === 1);
     const tagIndex = Math.max(0, t.time.indexOf(a.zeit.slice(0, 10)));
@@ -182,7 +185,7 @@
           <div class="wert"><small>Wind / Böen</small><strong>${Math.round(a.wind_speed_10m)} / ${Math.round(a.wind_gusts_10m)} km/h <span class="leise">aus ${richtung}</span></strong></div>
           <div class="wert"><small>Luftfeuchte</small><strong>${a.relative_humidity_2m} %</strong></div>
           <div class="wert"><small>Bewölkung</small><strong>${a.cloud_cover} %</strong></div>
-          <div class="wert"><small>Niederschlag${i === 0 ? '' : ' / Std.'}</small><strong>${ui.r(a.precipitation)} mm${a.regenWkt !== undefined ? ` <span class="leise">· ${a.regenWkt ?? '–'} %</span>` : ''}</strong></div>
+          <div class="wert"><small>Niederschlag${i === z.null ? '' : ' / Std.'}</small><strong>${ui.r(a.precipitation)} mm${a.regenWkt !== undefined ? ` <span class="leise">· ${a.regenWkt ?? '–'} %</span>` : ''}</strong></div>
           <div class="wert"><small>UV-Index max.</small><strong>${ui.r(t.uv_index_max[tagIndex])}</strong></div>
           <div class="wert"><small>Sonne</small><strong>${ui.uhrzeit(t.sunrise[tagIndex])} – ${ui.uhrzeit(t.sunset[tagIndex])}</strong></div>
         </div>
@@ -192,10 +195,10 @@
 
     // 7 Tage: nur bei neuen Daten aufbauen, danach nur die Markierung verschieben
     if (!$('#tage').dataset.fertig) tageZeigen();
-    const gewaehlt = i > 0 ? t.time[tagIndex] : null;
+    const gewaehlt = i !== z.null ? a.zeit.slice(0, 10) : null;
     document.querySelectorAll('#tage li').forEach((li) => li.classList.toggle('gewaehlt', li.dataset.tag === gewaehlt));
 
-    if (wetterKarte) wetterKarte.setzeZeit(z.jetzt.alle.time[i]);
+    if (wetterKarte) wetterKarte.setzeZeit(z.reihe.time[i]);
   }
 
   /** 7-Tage-Liste – in der Profi-Ansicht anklickbar (springt mit dem Zeitschieber dorthin) */
@@ -239,10 +242,10 @@
   };
 
   function stundenFenster() {
-    const h = z.jetzt.alle;
+    const h = z.reihe;
     const profi = ui.modus() === 'profi';
-    const i = profi ? z.stunde : 0;
-    const start = profi ? Math.max(0, Math.min(i - 6, h.time.length - 24)) : 0;
+    const i = profi ? z.stunde : z.null;
+    const start = profi ? Math.max(0, Math.min(i - 6, h.time.length - 24)) : z.null;
     const bereich = (feld) => h[feld].slice(start, start + 24);
     return {
       start,
@@ -290,67 +293,94 @@
         plugins: { markierung: { index: f.markierung } },
         scales: {
           x: { ticks: { maxTicksLimit: ui.achsenTicks() } },
-          y: { title: { display: false } },
+          y: { title: { display: false }, ...SKALA.temperatur },
           y2: { position: 'right', min: 0, max: 100, grid: { display: false } },
         },
       },
     });
   }
 
+  // ---- Feste Achsen: gleiche Höhe = gleicher Wert, an jedem Ort und zu jeder Zeit ----
+  const SKALA = {
+    temperatur: { min: -20, max: 40 }, // wie das Thermometer der Kinder
+    rmse: { min: 0, max: 6 },
+    jahresmittel: { min: -5, max: 20 }, // Jahresmittel von der Zugspitze bis Südeuropa
+  };
+
   // ========================================================================
   // ZEITSCHIEBER (Profi)
   // ========================================================================
   function zeitschieberEinrichten() {
-    const h = z.jetzt.alle;
+    const h = z.reihe;
     const regler = $('#zs-regler');
     regler.max = h.time.length - 1;
-    regler.value = 0;
+    regler.value = z.stunde;
     $('#zeitschieber').hidden = false;
-    // Tagesmarken unter dem Regler (jeweils Mitternacht)
+    $('#zs-vergangenheit').hidden = z.null > 0;
+    // Tagesmarken unter dem Regler (jeweils Mitternacht) + Marke für "jetzt"
     const n = h.time.length - 1;
-    $('#zs-tage').innerHTML = h.time
-      .map((t, k) => (k > 0 && t.slice(11, 13) === '00'
+    const marken = h.time
+      .map((t, k) => (k > 0 && t.slice(11, 13) === '00' && (z.null === 0 || Math.abs(k - z.null) > 14)
         ? `<span style="left:${(k / n) * 100}%">${ui.wochentag(t.slice(0, 10))}</span>` : ''))
       .join('');
+    $('#zs-tage').innerHTML = marken
+      + (z.null > 0 ? `<span class="zs-jetzt-marke" style="left:${(z.null / n) * 100}%">jetzt</span>` : '');
     zeitschieberText();
   }
 
   function zeitschieberText() {
-    const h = z.jetzt.alle;
+    const h = z.reihe;
     const t = h.time[z.stunde];
-    const tag = t.slice(0, 10) === h.time[0].slice(0, 10)
+    const d = z.stunde - z.null; // Abstand zu jetzt in Stunden
+    const heute = z.jetzt.aktuell.time.slice(0, 10);
+    const tag = t.slice(0, 10) === heute
       ? 'Heute'
       : new Date(t).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric' });
-    $('#zs-zeit').innerHTML = z.stunde === 0
-      ? '<strong>Jetzt</strong> <span class="leise">· Regler ziehen: 7 Tage Stunde für Stunde</span>'
-      : `<strong>${tag}, ${ui.uhrzeit(t)} Uhr</strong> <span class="leise">· in ${z.stunde} Std.</span>`;
-    $('#zs-jetzt').hidden = z.stunde === 0;
+    const abstand = (x) => (x >= 48 ? `${Math.floor(x / 24)} Tg. ${x % 24} Std.` : `${x} Std.`);
+    $('#zs-zeit').innerHTML = d === 0
+      ? `<strong>Jetzt</strong> <span class="leise">· Regler ziehen: ${z.null > 0 ? '7 Tage zurück und ' : ''}7 Tage voraus</span>`
+      : `<strong>${tag}, ${ui.uhrzeit(t)} Uhr</strong> <span class="leise">· ${d > 0 ? `in ${abstand(d)}` : `vor ${abstand(-d)}`}</span>`;
+    $('#zs-jetzt').hidden = d === 0;
   }
 
-  // ---- Abspielen: läuft Stunde für Stunde durch die 7 Tage ----
+  // ---- Abspielen: vorwärts oder rückwärts, Schrittweite und Tempo wählbar ----
+  const zsEinstellung = {
+    schritt: Number(localStorage.getItem('ws-zs-schritt')) || 1, // Stunden pro Schritt
+    tempo: Number(localStorage.getItem('ws-zs-tempo')) || 700, // Millisekunden pro Schritt
+  };
   let abspielTakt = null;
-  function abspielenStart() {
+  let abspielRichtung = 1;
+  function abspielenStart(richtung) {
     if (!z.jetzt) return;
-    if (z.stunde >= z.jetzt.alle.time.length - 1) stundeSetzen(0); // am Ende? von vorn
-    $('#zs-abspielen').textContent = '❚❚ Pause';
-    $('#zs-abspielen').setAttribute('aria-pressed', 'true');
+    abspielenStopp();
+    const max = z.reihe.time.length - 1;
+    // am Rand angekommen? Dann am anderen Ende neu anfangen
+    if (richtung > 0 && z.stunde + zsEinstellung.schritt > max) stundeSetzen(0);
+    if (richtung < 0 && z.stunde - zsEinstellung.schritt < 0) stundeSetzen(max);
+    abspielRichtung = richtung;
+    const knopf = richtung > 0 ? $('#zs-abspielen') : $('#zs-rueckwaerts');
+    knopf.textContent = '❚❚';
+    knopf.setAttribute('aria-pressed', 'true');
     abspielTakt = setInterval(() => {
-      if (z.stunde >= z.jetzt.alle.time.length - 1) return abspielenStopp();
-      stundeSetzen(z.stunde + 1);
-    }, 140);
+      const ziel = z.stunde + abspielRichtung * zsEinstellung.schritt;
+      if (ziel < 0 || ziel > z.reihe.time.length - 1) return abspielenStopp();
+      stundeSetzen(ziel);
+    }, zsEinstellung.tempo);
   }
   function abspielenStopp() {
     if (!abspielTakt) return;
     clearInterval(abspielTakt);
     abspielTakt = null;
-    $('#zs-abspielen').textContent = '▶ Abspielen';
+    $('#zs-abspielen').innerHTML = '<span class="breit">Vor </span>▶';
+    $('#zs-rueckwaerts').innerHTML = '◀<span class="breit"> Zurück</span>';
     $('#zs-abspielen').setAttribute('aria-pressed', 'false');
+    $('#zs-rueckwaerts').setAttribute('aria-pressed', 'false');
   }
 
   let schiebeRahmen = 0;
   function stundeSetzen(i) {
     if (!z.jetzt) return;
-    const max = z.jetzt.alle.time.length - 1;
+    const max = z.reihe.time.length - 1;
     z.stunde = Math.max(0, Math.min(max, Math.round(i)));
     $('#zs-regler').value = z.stunde;
     zeitschieberText();
@@ -359,21 +389,65 @@
     schiebeRahmen = requestAnimationFrame(jetztZeigen);
   }
 
+  /** Lädt die letzten 7 Tage und hängt sie VOR die Vorhersage */
+  const VERGANGENHEIT_TEXT = '⟲ <span class="breit">Letzte </span>7 Tage<span class="breit"> laden</span><span class="schmal"> zurück</span>';
+  async function vergangenheitLaden() {
+    const o = ort;
+    const knopf = $('#zs-vergangenheit');
+    if (!z.jetzt || z.null > 0) return;
+    knopf.disabled = true;
+    knopf.textContent = 'Lade …';
+    try {
+      const v = await WS.daten.vergangenheit(o, z.reihe.time[0]);
+      if (veraltet(o) || !z.jetzt) return;
+      const n = v.time.length;
+      if (!n) throw new Error('Keine Daten aus der Vergangenheit erhalten.');
+      const leer = new Array(n).fill(null);
+      z.reihe = Object.fromEntries(Object.keys(z.jetzt.alle).map((k) => [k, (v[k] || leer).concat(z.jetzt.alle[k])]));
+      z.null = n;
+      z.stunde += n;
+      knopf.innerHTML = VERGANGENHEIT_TEXT;
+      zeitschieberEinrichten();
+      stundeSetzen(z.stunde);
+    } catch (e) {
+      knopf.textContent = '⚠️ ' + e.message;
+      setTimeout(() => { knopf.innerHTML = VERGANGENHEIT_TEXT; }, 5000);
+    } finally {
+      knopf.disabled = false;
+    }
+  }
+
   function zeitschieberVerbinden() {
+    const schrittWahl = $('#zs-schritt');
+    const tempoWahl = $('#zs-tempo');
+    schrittWahl.value = String(zsEinstellung.schritt);
+    tempoWahl.value = String(zsEinstellung.tempo);
+    if (!schrittWahl.value) { schrittWahl.value = '1'; zsEinstellung.schritt = 1; }
+    if (!tempoWahl.value) { tempoWahl.value = '700'; zsEinstellung.tempo = 700; }
+    schrittWahl.addEventListener('change', () => {
+      zsEinstellung.schritt = Number(schrittWahl.value);
+      localStorage.setItem('ws-zs-schritt', schrittWahl.value);
+    });
+    tempoWahl.addEventListener('change', () => {
+      zsEinstellung.tempo = Number(tempoWahl.value);
+      localStorage.setItem('ws-zs-tempo', tempoWahl.value);
+      if (abspielTakt) abspielenStart(abspielRichtung); // neues Tempo sofort
+    });
     $('#zs-regler').addEventListener('input', (e) => stundeSetzen(Number(e.target.value)));
-    $('#zs-zurueck').addEventListener('click', () => stundeSetzen(z.stunde - 1));
-    $('#zs-vor').addEventListener('click', () => stundeSetzen(z.stunde + 1));
-    $('#zs-jetzt').addEventListener('click', () => { abspielenStopp(); stundeSetzen(0); });
-    $('#zs-abspielen').addEventListener('click', () => (abspielTakt ? abspielenStopp() : abspielenStart()));
+    $('#zs-zurueck').addEventListener('click', () => stundeSetzen(z.stunde - zsEinstellung.schritt));
+    $('#zs-vor').addEventListener('click', () => stundeSetzen(z.stunde + zsEinstellung.schritt));
+    $('#zs-jetzt').addEventListener('click', () => { abspielenStopp(); stundeSetzen(z.null); });
+    $('#zs-abspielen').addEventListener('click', () => (abspielTakt && abspielRichtung > 0 ? abspielenStopp() : abspielenStart(1)));
+    $('#zs-rueckwaerts').addEventListener('click', () => (abspielTakt && abspielRichtung < 0 ? abspielenStopp() : abspielenStart(-1)));
+    $('#zs-vergangenheit').addEventListener('click', vergangenheitLaden);
     // Wer selbst schiebt, übernimmt – das Abspielen stoppt
     ['#zs-regler', '#zs-zurueck', '#zs-vor'].forEach((id) => $(id).addEventListener('pointerdown', abspielenStopp));
     // Klick auf einen Tag der 7-Tage-Liste → 13 Uhr an diesem Tag (heute: jetzt)
     $('#tage').addEventListener('click', (e) => {
       const li = e.target.closest('li[data-tag]');
       if (!li || ui.modus() !== 'profi' || !z.jetzt) return;
-      const h = z.jetzt.alle;
-      const k = h.time.indexOf(`${li.dataset.tag}T13:00`);
-      stundeSetzen(li.dataset.tag === h.time[0].slice(0, 10) || k < 0 ? 0 : k);
+      const k = z.reihe.time.indexOf(`${li.dataset.tag}T13:00`);
+      stundeSetzen(li.dataset.tag === z.jetzt.aktuell.time.slice(0, 10) || k < 0 ? z.null : k);
     });
   }
 
@@ -381,33 +455,67 @@
   // WETTERKARTE (Profi)
   // ========================================================================
   let wetterKarte = null;
+  let kartenGroesse = localStorage.getItem('ws-karte-groesse') || 'klein';
+  if (!WS.daten.KARTEN_GROESSEN[kartenGroesse]) kartenGroesse = 'klein';
+
   function wetterkarteEinrichten() {
     wetterKarte = WS.visuell.wetterkarte('karte-wetter', $('#karte-legende'), ort, {
-      el3d: $('#karte-wetter-3d'),
       farbenEl: $('#karte-farben'),
       stroemungEl: $('#karte-stroemung'),
-      knopf3d: $('#karte-3d'),
+      grundEl: $('#karte-grund'),
       statusEl: $('#karte-status'),
     });
     const knoepfe = document.querySelectorAll('.ebenen [data-ebene]');
     const markieren = () => knoepfe.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ebene === wetterKarte.ebene())));
     knoepfe.forEach((b) => b.addEventListener('click', () => { wetterKarte.setzeEbene(b.dataset.ebene); markieren(); }));
     markieren();
+
+    // Größe des Ausschnitts: jede Größe wird erst beim Antippen geladen
+    const groessen = document.querySelectorAll('#karte-groesse [data-groesse]');
+    groessen.forEach((b) => {
+      const g = WS.daten.KARTEN_GROESSEN[b.dataset.groesse];
+      b.title = `${g.nx} × ${g.ny} = ${g.nx * g.ny} Messpunkte, kostet etwa ${g.nx * g.ny} Abrufe`;
+      b.addEventListener('click', () => {
+        if (b.dataset.groesse === kartenGroesse && z.raster) return;
+        kartenGroesse = b.dataset.groesse;
+        localStorage.setItem('ws-karte-groesse', kartenGroesse);
+        z.raster = null;
+        ladeRaster();
+      });
+    });
+    groesseMarkieren();
+  }
+  function groesseMarkieren() {
+    document.querySelectorAll('#karte-groesse [data-groesse]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.groesse === kartenGroesse)));
   }
 
+  let rasterLaeuft = null;
   async function ladeRaster() {
     const o = ort;
+    const groesse = kartenGroesse;
     if (z.raster || !wetterKarte) return;
-    $('#karte-status').textContent = 'Karte wird geladen …';
+    if (rasterLaeuft === `${o.lat},${o.lon},${groesse}`) return; // läuft schon
+    rasterLaeuft = `${o.lat},${o.lon},${groesse}`;
+    groesseMarkieren();
+    const g = WS.daten.KARTEN_GROESSEN[groesse];
+    const knoepfe = document.querySelectorAll('#karte-groesse button');
+    knoepfe.forEach((b) => (b.disabled = true));
+    $('#karte-status').textContent = `Karte wird geladen: ${g.nx * g.ny} Messpunkte (etwa ${g.nx * g.ny} Abrufe) …`;
     try {
-      const r = await WS.daten.raster(o);
-      if (veraltet(o)) return;
+      const r = await WS.daten.raster(o, groesse);
+      if (veraltet(o) || groesse !== kartenGroesse) return;
       z.raster = r;
       wetterKarte.setzeDaten(r);
-      if (z.jetzt) wetterKarte.setzeZeit(z.jetzt.alle.time[z.stunde]);
-      $('#karte-status').textContent = '81 Messpunkte im Abstand von etwa 13 km, dazwischen weich verbunden.';
+      if (z.jetzt) wetterKarte.setzeZeit(z.reihe.time[z.stunde]);
+      const abstand = Math.round(g.lat * 111);
+      $('#karte-status').textContent = `${g.nx} × ${g.ny} = ${g.nx * g.ny} Messpunkte im Abstand von etwa ${abstand} km auf rund ${g.km} km, dazwischen weich verbunden. 7 Tage zurück und 7 Tage voraus.`;
     } catch (e) {
       $('#karte-status').textContent = '⚠️ ' + e.message;
+    } finally {
+      if (rasterLaeuft === `${o.lat},${o.lon},${groesse}`) rasterLaeuft = null;
+      knoepfe.forEach((b) => (b.disabled = false));
+      // inzwischen eine andere Größe gewählt? Dann die jetzt laden
+      if (!z.raster && !veraltet(o) && groesse !== kartenGroesse) ladeRaster();
     }
   }
 
@@ -600,7 +708,7 @@
         },
         scales: {
           x: { ticks: { maxTicksLimit: ui.achsenTicks(), maxRotation: 0 } },
-          y: { title: { display: true, text: `${info.name} (${info.einheit})` } },
+          y: { title: { display: true, text: `${info.name} (${info.einheit})` }, min: info.skala[0], max: info.skala[1] },
         },
       },
     });
@@ -842,7 +950,7 @@
           label: m.name, data: m.rmse, borderColor: ui.FARBEN[i], backgroundColor: ui.FARBEN[i], tension: 0.2,
         })),
       },
-      options: { scales: { y: { title: { display: true, text: 'RMSE (°C)' }, beginAtZero: true } } },
+      options: { scales: { y: { title: { display: true, text: 'RMSE (°C)' }, ...SKALA.rmse } } },
     });
 
     const vergleichZeichnen = () => {
@@ -861,7 +969,7 @@
         options: {
           animation: false,
           interaction: { mode: 'index', intersect: false },
-          scales: { x: { ticks: { maxTicksLimit: ui.achsenTicks(), maxRotation: 0 } }, y: { title: { display: true, text: '°C' } } },
+          scales: { x: { ticks: { maxTicksLimit: ui.achsenTicks(), maxRotation: 0 } }, y: { title: { display: true, text: '°C' }, ...SKALA.temperatur } },
         },
       });
     };
@@ -1166,7 +1274,7 @@
         labels: f.jahresmittel.map((j) => j.jahr),
         datasets: [{ label: 'Jahresmittel (°C)', data: f.jahresmittel.map((j) => j.wert), backgroundColor: f.jahresmittel.map((j) => farbe(j.wert)) }],
       },
-      options: { plugins: { legend: { display: false } }, scales: { y: { min: Math.floor(Math.min(...f.jahresmittel.map((j) => j.wert)) - 0.5) } } },
+      options: { plugins: { legend: { display: false } }, scales: { y: { title: { display: true, text: '°C' }, ...SKALA.jahresmittel } } },
     });
 
     // Quiz: War es früher wärmer oder kälter?
@@ -1289,7 +1397,7 @@
       options: {
         animation: false,
         interaction: { mode: 'index', intersect: false },
-        scales: { x: { ticks: { maxTicksLimit: 11 } }, y: { title: { display: true, text: 'Jahresmittel (°C)' } } },
+        scales: { x: { ticks: { maxTicksLimit: 11 } }, y: { title: { display: true, text: 'Jahresmittel (°C)' }, ...SKALA.jahresmittel } },
       },
     });
   }

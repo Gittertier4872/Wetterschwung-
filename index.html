@@ -9,7 +9,7 @@
 
   <!-- Karte: Leaflet -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=25">
+  <link rel="stylesheet" href="css/style.css?v=28">
 </head>
 <body class="modus-profi">
 
@@ -60,19 +60,39 @@
       <div id="zeitschieber" class="zeitschieber nur-profi" hidden>
         <div class="zs-kopf">
           <span id="zs-zeit" aria-live="polite">Jetzt</span>
-          <span class="zs-knoepfe">
-            <button type="button" id="zs-abspielen" class="knopf-klein" aria-pressed="false">▶ Abspielen</button>
-            <button type="button" id="zs-jetzt" class="knopf-klein">Zurück zu jetzt</button>
-          </span>
+          <button type="button" id="zs-jetzt" class="knopf-klein">Zurück zu jetzt</button>
         </div>
         <div class="zs-regler">
-          <button type="button" id="zs-zurueck" class="zs-pfeil" aria-label="Eine Stunde früher">‹</button>
+          <button type="button" id="zs-zurueck" class="zs-pfeil" aria-label="Einen Schritt früher">‹</button>
           <div class="zs-spur">
             <input type="range" id="zs-regler" min="0" max="0" value="0" step="1" aria-label="Zeitpunkt wählen">
             <div id="zs-tage" class="zs-tage" aria-hidden="true"></div>
           </div>
-          <button type="button" id="zs-vor" class="zs-pfeil" aria-label="Eine Stunde später">›</button>
+          <button type="button" id="zs-vor" class="zs-pfeil" aria-label="Einen Schritt später">›</button>
         </div>
+        <div class="zs-steuer">
+          <span class="zs-knoepfe">
+            <button type="button" id="zs-rueckwaerts" class="knopf-klein" aria-pressed="false" title="Rückwärts abspielen" aria-label="Rückwärts abspielen">◀<span class="breit"> Zurück</span></button>
+            <button type="button" id="zs-abspielen" class="knopf-klein" aria-pressed="false" title="Vorwärts abspielen" aria-label="Vorwärts abspielen"><span class="breit">Vor </span>▶</button>
+          </span>
+          <label><span class="breit">Schritt</span>
+            <select id="zs-schritt" aria-label="Schrittweite">
+              <option value="1">1 Std.</option>
+              <option value="3">3 Std.</option>
+              <option value="6">6 Std.</option>
+              <option value="24">1 Tag</option>
+            </select>
+          </label>
+          <label><span class="breit">Tempo</span>
+            <select id="zs-tempo" aria-label="Tempo">
+              <option value="1500">gemütlich</option>
+              <option value="700">mittel</option>
+              <option value="300">schnell</option>
+            </select>
+          </label>
+          <button type="button" id="zs-vergangenheit" class="knopf-klein" title="Kostet etwa 1 Abruf">⟲ <span class="breit">Letzte </span>7 Tage<span class="breit"> laden</span><span class="schmal"> zurück</span></button>
+        </div>
+      </div>
       </div>
 
       <div id="jetzt-aktuell" class="karte-box"></div>
@@ -92,11 +112,20 @@
           <div class="ansicht" role="group" aria-label="Darstellung">
             <label><input type="checkbox" id="karte-farben" checked> Flächen</label>
             <label><input type="checkbox" id="karte-stroemung" checked> Windlinien</label>
-            <button type="button" id="karte-3d" aria-pressed="false" title="Schräge Säulenansicht">3D</button>
+          </div>
+          <div id="karte-grund" class="ansicht-wahl" role="group" aria-label="Hintergrund der Karte">
+            <button type="button" data-grund="karte" aria-pressed="true">Karte</button>
+            <button type="button" data-grund="satellit" aria-pressed="false" title="Wolkenfreies Satellitenbild (Sentinel-2)">Satellit</button>
+            <button type="button" data-grund="wolken" aria-pressed="false" title="Satellitenbild des Tages mit echten Wolken (NASA, gröber)">Satellit mit Wolken</button>
+            <span class="grund-datum leise"></span>
+          </div>
+          <div id="karte-groesse" class="ansicht-wahl" role="group" aria-label="Größe des Kartenausschnitts">
+            <button type="button" data-groesse="klein" aria-pressed="true">200 km</button>
+            <button type="button" data-groesse="mittel" aria-pressed="false">250 km</button>
+            <button type="button" data-groesse="gross" aria-pressed="false">350 km</button>
           </div>
         </div>
         <div id="karte-wetter" class="karte karte-wetter" aria-label="Wetterkarte: Farbflächen und Windlinien rund um den Ort. Antippen zeigt Werte."></div>
-        <div id="karte-wetter-3d" class="karte karte-wetter" hidden aria-label="Wetterkarte in 3D: Säulen zeigen die Werte"></div>
         <div id="karte-legende" class="karten-legende"></div>
         <p id="karte-status" class="hinweis-klein"></p>
       </div>
@@ -192,22 +221,22 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
   <!-- Gemeinsame Module (auch von vergleich.html genutzt) -->
-  <script src="js/api.js?v=25"></script>
-  <script src="js/statistik.js?v=25"></script>
-  <script src="js/orte.js?v=25"></script>
-  <script src="js/daten.js?v=25"></script>
-  <script src="js/daten/wettercodes.js?v=25"></script>
-  <script src="js/daten/tiere.js?v=25"></script>
-  <script src="js/daten/tier-steckbriefe.js?v=25"></script>
-  <script src="js/daten/hinweise.js?v=25"></script>
-  <script src="js/kinder.js?v=25"></script>
-  <script src="js/ui.js?v=25"></script>
+  <script src="js/api.js?v=28"></script>
+  <script src="js/statistik.js?v=28"></script>
+  <script src="js/orte.js?v=28"></script>
+  <script src="js/daten.js?v=28"></script>
+  <script src="js/daten/wettercodes.js?v=28"></script>
+  <script src="js/daten/tiere.js?v=28"></script>
+  <script src="js/daten/tier-steckbriefe.js?v=28"></script>
+  <script src="js/daten/hinweise.js?v=28"></script>
+  <script src="js/kinder.js?v=28"></script>
+  <script src="js/ui.js?v=28"></script>
 
   <!-- Nur für diese Seite -->
-  <script src="js/visuell.js?v=25"></script>
-  <script src="js/wetterkueche.js?v=25"></script>
-  <script src="js/spielplatz.js?v=25"></script>
-  <script src="js/raster.js?v=25"></script>
-  <script src="js/app.js?v=25"></script>
+  <script src="js/visuell.js?v=28"></script>
+  <script src="js/wetterkueche.js?v=28"></script>
+  <script src="js/spielplatz.js?v=28"></script>
+  <script src="js/raster.js?v=28"></script>
+  <script src="js/app.js?v=28"></script>
 </body>
 </html>

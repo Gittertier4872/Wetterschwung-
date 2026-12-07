@@ -66,33 +66,64 @@ WS.daten = (() => {
     };
   }
 
+  /** Die letzten 7 Tage Stunde für Stunde (nur auf Knopfdruck, kostet ≈ 1 Abruf) */
+  async function vergangenheit(ort, bis) {
+    const d = await WS.api.holen('forecast', {
+      latitude: ort.lat,
+      longitude: ort.lon,
+      timezone: 'auto',
+      past_days: 7,
+      forecast_days: 1,
+      hourly: [
+        'temperature_2m', 'apparent_temperature', 'precipitation_probability', 'precipitation',
+        'weather_code', 'uv_index', 'is_day', 'wind_speed_10m', 'wind_gusts_10m',
+        'wind_direction_10m', 'relative_humidity_2m', 'cloud_cover',
+      ],
+    });
+    // nur die Stunden VOR der ersten Stunde, die wir schon haben
+    const ende = d.hourly.time.findIndex((t) => t >= bis);
+    const n = ende < 0 ? d.hourly.time.length : ende;
+    return Object.fromEntries(Object.entries(d.hourly).map(([k, v]) => [k, v.slice(0, n)]));
+  }
+
   // ========================================================================
-  // 1b. WETTERKARTE  (Raster aus 9 × 9 Punkten rund um den Ort)
-  //     Open-Meteo nimmt mehrere Koordinaten in EINEM Abruf an.
-  //     Kosten: 1 Punkt pro Rasterpunkt → 81 Punkte (wird zwischengespeichert).
+  // 1b. WETTERKARTE  (Raster rund um den Ort, drei Größen)
   // ========================================================================
-  async function raster(ort) {
-    const N = 9;
-    const SCHRITT_LAT = 0.12; // ≈ 13 km
-    const SCHRITT_LON = 0.18; // ≈ 12 km in Mitteleuropa
-    const halb = (N - 1) / 2;
+  // Querformat (etwa 4 : 3) wie der Bildschirm. km = Breite von West nach Ost.
+  // Abstand in Grad: in Mitteleuropa ist 1° Länge ≈ 0,66 × 1° Breite.
+  const KARTEN_GROESSEN = {
+    klein: { nx: 13, ny: 10, lat: 0.15, lon: 0.24, km: 200 },
+    mittel: { nx: 15, ny: 11, lat: 0.165, lon: 0.26, km: 250 },
+    gross: { nx: 17, ny: 13, lat: 0.2, lon: 0.31, km: 350 },
+  };
+
+  async function raster(ort, groesse = 'klein') {
+    const g = KARTEN_GROESSEN[groesse] || KARTEN_GROESSEN.klein;
     const punkte = []; // Reihenfolge: Zeile für Zeile von Süd nach Nord, je West → Ost
-    for (let i = -halb; i <= halb; i++) {
-      for (let j = -halb; j <= halb; j++) {
-        punkte.push({ lat: +(ort.lat + i * SCHRITT_LAT).toFixed(3), lon: +(ort.lon + j * SCHRITT_LON).toFixed(3) });
+    for (let i = 0; i < g.ny; i++) {
+      for (let j = 0; j < g.nx; j++) {
+        punkte.push({
+          lat: +(ort.lat + (i - (g.ny - 1) / 2) * g.lat).toFixed(3),
+          lon: +(ort.lon + (j - (g.nx - 1) / 2) * g.lon).toFixed(3),
+        });
       }
     }
+    // 7 Tage zurück + 7 Tage voraus = 14 Tage → kostet trotzdem nur 1 Abruf je Punkt
     const antwort = await WS.api.holen('forecast', {
       latitude: punkte.map((p) => p.lat),
       longitude: punkte.map((p) => p.lon),
       timezone: 'auto',
+      past_days: 7,
       forecast_days: 7,
       hourly: ['temperature_2m', 'precipitation', 'wind_speed_10m', 'wind_direction_10m'],
     });
     const liste = Array.isArray(antwort) ? antwort : [antwort];
     return {
-      n: N,
-      schritt: { lat: SCHRITT_LAT, lon: SCHRITT_LON },
+      nx: g.nx,
+      ny: g.ny,
+      groesse,
+      km: g.km,
+      schritt: { lat: g.lat, lon: g.lon },
       zeit: liste[0].hourly.time,
       punkte: punkte.map((p, k) => ({ ...p, h: liste[k].hourly })),
     };
@@ -116,11 +147,12 @@ WS.daten = (() => {
   ];
 
   const SZENARIO_VARIABLEN = {
-    temperature_2m: { name: 'Temperatur', einheit: '°C', tagesWert: 'mittel' },
-    precipitation: { name: 'Niederschlag', einheit: 'mm', tagesWert: 'summe' },
-    wind_gusts_10m: { name: 'Windböen', einheit: 'km/h', tagesWert: 'max' },
-    cloud_cover: { name: 'Bewölkung', einheit: '%', tagesWert: 'mittel' },
-    snowfall: { name: 'Schneefall', einheit: 'cm', tagesWert: 'summe' },
+    // skala: feste Achse im Diagramm (gleich für alle Orte und Zeiten, damit man vergleichen kann)
+    temperature_2m: { name: 'Temperatur', einheit: '°C', tagesWert: 'mittel', skala: [-20, 40] },
+    precipitation: { name: 'Niederschlag', einheit: 'mm', tagesWert: 'summe', skala: [0, 10] },
+    wind_gusts_10m: { name: 'Windböen', einheit: 'km/h', tagesWert: 'max', skala: [0, 120] },
+    cloud_cover: { name: 'Bewölkung', einheit: '%', tagesWert: 'mittel', skala: [0, 100] },
+    snowfall: { name: 'Schneefall', einheit: 'cm', tagesWert: 'summe', skala: [0, 5] },
   };
 
   /**
@@ -598,7 +630,9 @@ WS.daten = (() => {
 
   return {
     jetzt,
+    vergangenheit,
     raster,
+    KARTEN_GROESSEN,
     ENSEMBLE,
     SZENARIO_VARIABLEN,
     ensembleRoh,

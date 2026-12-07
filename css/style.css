@@ -600,14 +600,14 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
   background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); border-radius: var(--radius);
 }
 .ebenen button[aria-pressed="true"] { background: var(--akzent); color: #fff; border-color: var(--akzent); }
-.karte.karte-wetter { margin-top: 0; height: 300px; }
+.karte.karte-wetter { margin-top: 0; height: min(72vh, 460px); }
 .karten-legende { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--text-leise); margin-top: .4rem; }
 .karten-legende .verlauf { flex: 1; height: 8px; border-radius: 4px; max-width: 260px; }
 
 @media (min-width: 600px) {
   .himmel { height: 210px; }
   .messgeraet svg { height: 140px; }
-  .karte.karte-wetter { height: 380px; }
+  .karte.karte-wetter { height: min(78vh, 680px); }
 }
 
 /* Wer im Betriebssystem "Bewegung reduzieren" eingestellt hat: alles still.
@@ -899,7 +899,13 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 
 /* ---- Profi: Abspielen & Kartenpunkt ---- */
 .zs-knoepfe { display: inline-flex; gap: .4rem; }
-#zs-abspielen[aria-pressed="true"] { background: var(--akzent); color: #fff; }
+#zs-abspielen[aria-pressed="true"], #zs-rueckwaerts[aria-pressed="true"] { background: var(--akzent); color: #fff; }
+.zs-steuer { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; margin-top: 1.2rem; font-size: .85rem; color: var(--text-leise); }
+.zs-steuer label { display: inline-flex; align-items: center; gap: .3rem; }
+.zs-steuer select { font: inherit; color: var(--text); padding: .15rem .3rem; border: 1px solid var(--linie); border-radius: var(--radius); background: var(--papier); }
+.zs-steuer .schmal { display: none; }
+@media (max-width: 599px) { .zs-steuer .schmal { display: inline; } }
+.zs-tage span.zs-jetzt-marke { color: var(--akzent); border-left: 2px solid var(--akzent); font-weight: 600; }
 .punkt-info dl { display: grid; grid-template-columns: auto auto; gap: .1rem .75rem; margin: .35rem 0; font-size: .85rem; }
 .punkt-info dt { color: var(--text-leise); }
 .punkt-info dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
@@ -916,7 +922,12 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 
 /* Handy: Zeitschieber kompakter, damit er beim Scrollen nicht zu viel verdeckt */
 @media (max-width: 599px) {
-  .zeitschieber { padding-bottom: 1.2rem; }
+  .zeitschieber { padding-bottom: .5rem; }
+  .zs-steuer { margin-top: 1.1rem; gap: .3rem; font-size: .8rem; flex-wrap: nowrap; }
+  .zs-steuer .breit { display: none; }
+  .zs-steuer select { padding: .1rem .15rem; }
+  .zs-steuer .knopf-klein { padding: .2rem .5rem; white-space: nowrap; }
+  .karte.karte-wetter { height: 400px; }
   .zs-kopf { font-size: .9rem; }
 }
 
@@ -931,16 +942,17 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 .ansicht { display: flex; gap: .75rem; align-items: center; font-size: .9rem; }
 .ansicht label { display: inline-flex; gap: .3rem; align-items: center; cursor: pointer; min-height: 40px; }
 .ansicht input { width: 18px; height: 18px; accent-color: var(--akzent); }
-#karte-3d {
-  font: inherit; font-weight: 700; min-height: 40px; min-width: 48px; cursor: pointer;
+.ansicht-wahl { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; font-size: .85rem; }
+.ansicht-wahl button {
+  font: inherit; min-height: 36px; padding: .2rem .65rem; cursor: pointer;
   background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); border-radius: var(--radius);
 }
-#karte-3d[aria-pressed="true"] { background: var(--akzent); color: #fff; border-color: var(--akzent); }
-#karte-3d:disabled { opacity: .6; cursor: progress; }
-.maplibregl-popup-content { font-family: var(--schrift); }
+.ansicht-wahl button[aria-pressed="true"] { background: var(--akzent); color: #fff; border-color: var(--akzent); }
+.ansicht-wahl button:disabled { opacity: .6; cursor: progress; }
+.ansicht-wahl .grund-datum:empty { display: none; }
 
 /* Grundkarte der Wetterkarte grau und hell – die Wetterfarben stehen im Vordergrund */
-.karte-wetter .leaflet-tile-pane { filter: grayscale(1) brightness(1.12) contrast(.8); opacity: .8; }
+.karte-wetter .grund-osm { filter: grayscale(1) brightness(1.12) contrast(.8); opacity: .8; }
 .karten-legende { flex-wrap: wrap; align-items: flex-start; }
 .karten-legende > span:not(.stufen) { white-space: nowrap; }
 .karten-legende .leise { flex-basis: 100%; white-space: normal !important; }

@@ -274,3 +274,14 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - **Geräusche:** Regen, Wind, Donner, Hagel, Vögel, Blubbern, Jubel – mit Web Audio im Browser erzeugt, keine Dateien. Standard: aus; stumm, wenn weggescrollt.
 - **Barrierearm:** alles auch per Tastatur; bei „Bewegung reduzieren“ keine Animationen.
 - Code: `js/wetterkueche.js`
+
+## 17. Zeitreise, feste Skalen, große Karte, Satellit (Dez. 2026)
+
+- **Zeitschieber:** Schrittweite wählbar (1 Std., 3 Std., 6 Std., 1 Tag), Tempo wählbar (gemütlich 1,5 s, mittel 0,7 s, schnell 0,3 s pro Schritt). Beides gilt auch für die Pfeile ‹ ›. Gespeichert in `ws-zs-schritt` und `ws-zs-tempo`.
+- **Rückwärts abspielen:** eigener Knopf ◀ neben Vor ▶.
+- **Vergangenheit:** Knopf „Letzte 7 Tage laden“ holt die Stunden der letzten 7 Tage (Forecast-API mit `past_days`, kostet etwa 1 Abruf) und hängt sie vor die Vorhersage. `z.reihe` ist die Stundenreihe des Zeitschiebers, `z.null` die Stelle von „jetzt“. `z.jetzt.alle` bleibt unverändert (Kinder-Ansicht).
+- **Feste Skalen überall:** Temperatur −20 bis 40 °C (Stundenverlauf, Szenarien, Vorhersage-Vergleich, wie das Thermometer), Niederschlag 0–10 mm, Böen 0–120 km/h, Bewölkung 0–100 %, Schneefall 0–5 cm, Prognosefehler 0–6 °C, Jahresmittel −5 bis 20 °C (Früher und 2050). Ortsvergleich: feste Farbskala je Kennzahl (Unterschiede mit festem ±-Bereich). Die Klimastreifen bleiben bewusst Abweichungen vom eigenen Mittel.
+- **3D-Säulenansicht entfernt** (Rückmeldung: nicht hilfreich). MapLibre wird nicht mehr geladen.
+- **Größere Karte:** drei Ausschnitte im Querformat, jeder wird erst beim Antippen geladen: 200 km (13 × 10 = 130 Punkte), 250 km (15 × 11 = 165), 350 km (17 × 13 = 221). Das Raster enthält immer 7 Tage zurück und 7 voraus (kostet nicht mehr als nur die Vorhersage). Karte höher (Handy 400 px, sonst bis 680 px).
+- **Schärfer:** beim Schieben eine schnelle Vorschau, nach kurzer Ruhe neu in voller Bildschirmauflösung (auch Retina).
+- **Satellit:** Hintergrund umschaltbar: Karte (OSM, grau) · Satellit (Sentinel-2 cloudless von EOX, CC BY-NC-SA, nur nicht kommerziell) · Satellit mit Wolken (NASA GIBS, VIIRS NOAA-20, Tagesbild des gewählten Tages, für die Zukunft das neueste Bild). Auf dem dunklen Satellitenbild werden die Windlinien hell gezeichnet.

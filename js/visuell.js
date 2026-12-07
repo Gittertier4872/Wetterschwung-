@@ -193,7 +193,7 @@ WS.visuell = (() => {
   }
 
   // ========================================================================
-  // PROFI: WETTERKARTE – Isobänder + Strömung (2D), Säulen (3D)
+  // PROFI: WETTERKARTE – Isobänder + Strömung, Grundkarte oder Satellit
   // Keine Zahlen auf der Karte: Farbe + Linien zeigen die Werte, feine Striche
   // fließen mit dem Wind. Genaue Werte gibt es beim Antippen und in der Legende.
   // ========================================================================
@@ -271,64 +271,70 @@ WS.visuell = (() => {
   const cr = (p0, p1, p2, p3, t) =>
     0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
   /** Wert an einer Stelle im Gitter (x = Spalte West→Ost, y = Zeile Süd→Nord) */
-  function wertBei(g, n, x, y) {
-    const a = (i, j) => g[Math.min(n - 1, Math.max(0, i)) * n + Math.min(n - 1, Math.max(0, j))];
+  function wertBei(g, nx, ny, x, y) {
+    const a = (i, j) => g[Math.min(ny - 1, Math.max(0, i)) * nx + Math.min(nx - 1, Math.max(0, j))];
     const xi = Math.floor(x);
     const yi = Math.floor(y);
     const z = [-1, 0, 1, 2].map((d) => cr(a(yi + d, xi - 1), a(yi + d, xi), a(yi + d, xi + 1), a(yi + d, xi + 2), x - xi));
     return cr(z[0], z[1], z[2], z[3], y - yi);
   }
   /** Schnelle, lineare Variante für die vielen Strömungsteilchen */
-  function linearBei(g, n, x, y) {
-    const xi = Math.min(n - 2, Math.max(0, Math.floor(x)));
-    const yi = Math.min(n - 2, Math.max(0, Math.floor(y)));
+  function linearBei(g, nx, ny, x, y) {
+    const xi = Math.min(nx - 2, Math.max(0, Math.floor(x)));
+    const yi = Math.min(ny - 2, Math.max(0, Math.floor(y)));
     const tx = x - xi;
     const ty = y - yi;
-    const o = yi * n + xi;
-    return (g[o] * (1 - tx) + g[o + 1] * tx) * (1 - ty) + (g[o + n] * (1 - tx) + g[o + n + 1] * tx) * ty;
+    const o = yi * nx + xi;
+    return (g[o] * (1 - tx) + g[o + 1] * tx) * (1 - ty) + (g[o + nx] * (1 - tx) + g[o + nx + 1] * tx) * ty;
   }
 
-  // Grundkarte: OpenStreetMap (ohne API-Schlüssel). Damit sie nicht mit den
-  // Wetterfarben konkurriert, wird sie per Filter grau und hell dargestellt
-  // (2D: CSS-Filter in style.css, 3D: raster-saturation unten).
-  const GRUNDKARTE = {
-    kacheln: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-    quelle: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
+  // Grundkarten: OpenStreetMap (grau gefiltert, damit sie nicht mit den
+  // Wetterfarben konkurriert) oder Satellitenbilder – alle ohne API-Schlüssel.
+  const GRUNDKARTEN = {
+    karte: {
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      optionen: { maxZoom: 18, className: 'grund-osm',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende' },
+    },
+    // Wolkenfreies Mosaik aus Sentinel-2-Aufnahmen (scharf, aber ohne aktuelle Wolken)
+    satellit: {
+      url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',
+      optionen: { maxZoom: 18, maxNativeZoom: 15,
+        attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020)' },
+    },
+    // Tagesbild des Wettersatelliten NOAA-20 (NASA GIBS): echte Wolken des gewählten Tages, gröber
+    wolken: {
+      url: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_NOAA20_CorrectedReflectance_TrueColor/default/{datum}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',
+      optionen: { maxZoom: 18, maxNativeZoom: 9,
+        attribution: 'Satellitenbild: <a href="https://earthdata.nasa.gov/gibs">NASA EOSDIS GIBS</a> (VIIRS, NOAA-20)' },
+    },
   };
-  // 3D-Bibliothek: wird erst geladen, wenn jemand die 3D-Ansicht einschaltet
-  const MAPLIBRE = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl';
-  const SCHRAEG = { pitch: 55, bearing: -20 };
 
-  function maplibreLaden() {
-    if (window.maplibregl) return Promise.resolve();
-    return new Promise((fertig, fehler) => {
-      const css = document.createElement('link');
-      css.rel = 'stylesheet';
-      css.href = MAPLIBRE + '.css';
-      document.head.appendChild(css);
-      const js = document.createElement('script');
-      js.src = MAPLIBRE + '.js';
-      js.onload = fertig;
-      js.onerror = () => fehler(new Error('Die 3D-Ansicht konnte nicht geladen werden (keine Verbindung zu unpkg.com).'));
-      document.head.appendChild(js);
-    });
+  /** Neuestes Tagesbild: der Satellit überfliegt Europa mittags, fertig ist das Bild am Nachmittag */
+  function neuesterSatellitenTag() {
+    const d = new Date();
+    if (d.getUTCHours() < 15) d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
   }
 
   /**
    * Erstellt die Wetterkarte einmalig; gibt ein Objekt zum Aktualisieren zurück.
-   * bedienung: { el3d, farbenEl, stroemungEl, knopf3d, statusEl } – alles optional
+   * bedienung: { farbenEl, stroemungEl, grundEl, statusEl } – alles optional
    */
   function wetterkarte(elementId, legendeEl, ort, bedienung = {}) {
     const el2d = document.getElementById(elementId);
     const k = L.map(el2d, { scrollWheelZoom: false, zoomSnap: 0.25 }).setView([ort.lat, ort.lon], 9);
-    L.tileLayer(GRUNDKARTE.kacheln[0], { maxZoom: 18, attribution: GRUNDKARTE.quelle }).addTo(k);
+    let grundName = localStorage.getItem('ws-karte-grund') || 'karte';
+    if (!GRUNDKARTEN[grundName]) grundName = 'karte';
+    let grundEbene = null;
+    let grundTag = '';
     // Eigene Ebenen: Farbflächen unter der Strömung, beide unter Ortspunkt und Infos
     k.createPane('baender').style.zIndex = 350;
     k.createPane('stroemung').style.zIndex = 380;
     k.getPane('stroemung').style.pointerEvents = 'none';
     const mitte = L.circleMarker([ort.lat, ort.lon], { radius: 6, color: '#1b1b1b', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(k);
 
-    let daten = null; // { n, schritt, zeit, punkte }
+    let daten = null; // { nx, ny, schritt, zeit, punkte }
     let ebene = localStorage.getItem('ws-karten-ebene') || 'temperatur';
     if (!EBENEN[ebene]) ebene = 'temperatur';
     let zeitpunkt = null;
@@ -336,7 +342,6 @@ WS.visuell = (() => {
     let zeigeStroemung = localStorage.getItem('ws-karte-stroemung') !== '0';
     let mitteOrt = { lat: ort.lat, lon: ort.lon };
     let grenzen = null; // Rechteck von der ersten bis zur letzten Rasterreihe
-    let skalen = {}; // Spanne je Ebene über alle Stunden (für die 3D-Säulenhöhe)
     let legendeSchluessel = '';
     const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -348,9 +353,9 @@ WS.visuell = (() => {
     function gitter() {
       const i = index();
       if (gitterCache.i === i) return gitterCache;
-      const n = daten.n;
-      const neu = { i, u: new Float32Array(n * n), v: new Float32Array(n * n) };
-      for (const [name, e] of Object.entries(EBENEN)) neu[name] = new Float32Array(n * n);
+      const anzahl = daten.nx * daten.ny;
+      const neu = { i, u: new Float32Array(anzahl), v: new Float32Array(anzahl) };
+      for (const [name, e] of Object.entries(EBENEN)) neu[name] = new Float32Array(anzahl);
       daten.punkte.forEach((p, nr) => {
         for (const [name, e] of Object.entries(EBENEN)) neu[name][nr] = p.h[e.feld][i] ?? 0;
         // u/v: Richtung, WOHIN der Wind weht (Meteorologen geben an, woher er kommt)
@@ -364,26 +369,14 @@ WS.visuell = (() => {
     }
     /** Gitterkoordinaten (x, y) → Kartenpunkt und zurück */
     const zuGitter = (ll) => ({
-      x: ((ll.lng - grenzen.getWest()) / (grenzen.getEast() - grenzen.getWest())) * (daten.n - 1),
-      y: ((ll.lat - grenzen.getSouth()) / (grenzen.getNorth() - grenzen.getSouth())) * (daten.n - 1),
+      x: ((ll.lng - grenzen.getWest()) / (grenzen.getEast() - grenzen.getWest())) * (daten.nx - 1),
+      y: ((ll.lat - grenzen.getSouth()) / (grenzen.getNorth() - grenzen.getSouth())) * (daten.ny - 1),
     });
-
-    // Spanne je Ebene über alle Stunden – nur für die 3D-Säulen
-    function skalenBerechnen() {
-      skalen = {};
-      for (const [name, e] of Object.entries(EBENEN)) {
-        const werte = daten.punkte.flatMap((p) => p.h[e.feld]).filter((x) => x !== null && x !== undefined);
-        let min = werte.length ? Math.min(...werte) : 0;
-        let max = werte.length ? Math.max(...werte) : 1;
-        if (name !== 'temperatur') min = 0;
-        if (max - min < 1) max = min + 1;
-        skalen[name] = [min, max];
-      }
-    }
 
     // =================== 2D: Isobänder als Bild ===================
     // Das Bild wird nur für den sichtbaren Ausschnitt und in Bildschirmauflösung
     // berechnet: so bleiben die Linien fein und scharf, egal wie weit man zoomt.
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const leinwand = document.createElement('canvas');
     const lctx = leinwand.getContext('2d');
     let baenderEbene = null;
@@ -404,8 +397,10 @@ WS.visuell = (() => {
       return { idx, t };
     }
 
-    /** Bildausschnitt neu festlegen: sichtbarer Kartenteil (etwas größer), begrenzt aufs Raster */
-    function ausschnittSetzen() {
+    /** Bildausschnitt neu festlegen: sichtbarer Kartenteil (etwas größer), begrenzt aufs Raster.
+     *  fein = volle Bildschirmschärfe (auch für Retina-Displays), sonst schnellere Vorschau. */
+    let fein = false;
+    function ausschnittSetzen(feinGewuenscht = false) {
       if (!grenzen || !el2d.offsetWidth) return false;
       const sicht = k.getBounds().pad(0.08);
       const s = Math.max(sicht.getSouth(), grenzen.getSouth());
@@ -415,14 +410,16 @@ WS.visuell = (() => {
       if (s >= nn || w >= o) return false;
       const sw = k.latLngToContainerPoint([s, w]);
       const no = k.latLngToContainerPoint([nn, o]);
-      // Bildschirmpixel (höchstens ~640 je Seite, damit der Zeitschieber flüssig bleibt)
-      const faktor = Math.min(1, 640 / Math.max(no.x - sw.x, sw.y - no.y));
+      // Vorschau höchstens ~640 Pixel je Seite (flüssiger Zeitschieber), fein bis zur echten Bildschirmauflösung
+      const grenze = feinGewuenscht ? 1800 : 640;
+      const faktor = Math.min(feinGewuenscht ? dpr : 1, grenze / Math.max(no.x - sw.x, sw.y - no.y));
+      fein = feinGewuenscht;
       const b = Math.max(2, Math.round((no.x - sw.x) * faktor));
       const h = Math.max(2, Math.round((sw.y - no.y) * faktor));
-      const n = daten.n;
-      const zuX = (lon) => ((lon - grenzen.getWest()) / (grenzen.getEast() - grenzen.getWest())) * (n - 1);
-      const zuY = (lat) => ((lat - grenzen.getSouth()) / (grenzen.getNorth() - grenzen.getSouth())) * (n - 1);
-      ausschnitt = { b, h, sp: lage(b, zuX(w), zuX(o), n), ze: lage(h, zuY(nn), zuY(s), n) }; // Bild oben = Norden
+      const { nx, ny } = daten;
+      const zuX = (lon) => ((lon - grenzen.getWest()) / (grenzen.getEast() - grenzen.getWest())) * (nx - 1);
+      const zuY = (lat) => ((lat - grenzen.getSouth()) / (grenzen.getNorth() - grenzen.getSouth())) * (ny - 1);
+      ausschnitt = { b, h, sp: lage(b, zuX(w), zuX(o), nx), ze: lage(h, zuY(nn), zuY(s), ny) }; // Bild oben = Norden
       if (leinwand.width !== b || leinwand.height !== h) {
         leinwand.width = b;
         leinwand.height = h;
@@ -439,17 +436,17 @@ WS.visuell = (() => {
     /** Wertefeld: erst jede Gitterzeile waagerecht, dann senkrecht interpolieren (schnell) */
     let zeilen = new Float32Array(0);
     function feldBerechnen(g) {
-      const n = daten.n;
+      const { nx, ny } = daten;
       const { b, h, sp, ze } = ausschnitt;
-      if (zeilen.length < n * b) zeilen = new Float32Array(n * b);
-      const a = (i, j) => g[i * n + Math.min(n - 1, Math.max(0, j))];
-      for (let i = 0; i < n; i++) {
+      if (zeilen.length < ny * b) zeilen = new Float32Array(ny * b);
+      const a = (i, j) => g[i * nx + Math.min(nx - 1, Math.max(0, j))];
+      for (let i = 0; i < ny; i++) {
         for (let p = 0; p < b; p++) {
           const j = sp.idx[p];
           zeilen[i * b + p] = cr(a(i, j - 1), a(i, j), a(i, j + 1), a(i, j + 2), sp.t[p]);
         }
       }
-      const z = (i, p) => zeilen[Math.min(n - 1, Math.max(0, i)) * b + p];
+      const z = (i, p) => zeilen[Math.min(ny - 1, Math.max(0, i)) * b + p];
       for (let y = 0; y < h; y++) {
         const i = ze.idx[y];
         const ty = ze.t[y];
@@ -462,7 +459,8 @@ WS.visuell = (() => {
       if (!ausschnitt) return [0, -1];
       feldBerechnen(g);
       const { b, h, sp, ze } = ausschnitt;
-      const n1 = daten.n - 1;
+      const nx1 = daten.nx - 1;
+      const ny1 = daten.ny - 1;
       let sMin = Infinity;
       let sMax = -Infinity;
       for (let i = 0; i < b * h; i++) {
@@ -482,8 +480,8 @@ WS.visuell = (() => {
       // Rand-Ausblendung je Spalte und Zeile vorab
       const randX = new Float32Array(b);
       const randY = new Float32Array(h);
-      for (let x = 0; x < b; x++) { const kx = sp.idx[x] + sp.t[x]; randX[x] = glatt(0, 0.35, Math.min(kx, n1 - kx)); }
-      for (let y = 0; y < h; y++) { const ky = ze.idx[y] + ze.t[y]; randY[y] = glatt(0, 0.35, Math.min(ky, n1 - ky)); }
+      for (let x = 0; x < b; x++) { const kx = sp.idx[x] + sp.t[x]; randX[x] = glatt(0, 0.35, Math.min(kx, nx1 - kx)); }
+      for (let y = 0; y < h; y++) { const ky = ze.idx[y] + ze.t[y]; randY[y] = glatt(0, 0.35, Math.min(ky, ny1 - ky)); }
       const e = EBENEN[ebene];
       const abstand = e.abstand || 0;
       const schwellen = e.schwellen || [];
@@ -529,7 +527,6 @@ WS.visuell = (() => {
     strom.canvas.className = 'stroemung-ebene';
     k.getPane('stroemung').appendChild(strom.canvas);
     strom.ctx = strom.canvas.getContext('2d');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
 
     /** Leinwand an Kartengröße und -lage anpassen; alte Spuren löschen */
     function stromAusrichten() {
@@ -551,12 +548,12 @@ WS.visuell = (() => {
         strom.ecke = { x0: sw.x, y0: sw.y, dx: no.x - sw.x, dy: no.y - sw.y };
       }
     }
-    const neuesTeilchen = (n) => ({ x: Math.random() * (n - 1), y: Math.random() * (n - 1), alter: 0, leben: 60 + Math.random() * 70 });
+    const neuesTeilchen = (nx, ny) => ({ x: Math.random() * (nx - 1), y: Math.random() * (ny - 1), alter: 0, leben: 60 + Math.random() * 70 });
 
     /** Ein Animationsschritt: Spuren verblassen, Teilchen ziehen weiter */
     function stromSchritt(verblassen = true) {
       if (!daten || !strom.ecke) return;
-      const n = daten.n;
+      const { nx, ny } = daten;
       const g = gitter();
       const werte = g[ebene];
       const ctx = strom.ctx;
@@ -569,39 +566,43 @@ WS.visuell = (() => {
         ctx.globalCompositeOperation = 'source-over';
       }
       while (strom.teilchen.length < strom.anzahl) {
-        const t = neuesTeilchen(n);
+        const t = neuesTeilchen(nx, ny);
         t.alter = Math.random() * t.leben;
         strom.teilchen.push(t);
       }
       const { x0, y0, dx, dy } = strom.ecke;
-      const f = n - 1;
+      const fx = nx - 1;
+      const fy = ny - 1;
       ctx.lineWidth = 0.9;
       ctx.lineCap = 'round';
       // Farbe je Stufe: dunklerer Ton der Fläche darunter (ohne Fläche: zartes Grau)
       const pfade = new Map();
       for (const p of strom.teilchen) {
-        if (p.x < 0 || p.y < 0 || p.x > f || p.y > f || p.alter > p.leben) { Object.assign(p, neuesTeilchen(n)); continue; }
-        const u = linearBei(g.u, n, p.x, p.y);
-        const v = linearBei(g.v, n, p.x, p.y);
+        if (p.x < 0 || p.y < 0 || p.x > fx || p.y > fy || p.alter > p.leben) { Object.assign(p, neuesTeilchen(nx, ny)); continue; }
+        const u = linearBei(g.u, nx, ny, p.x, p.y);
+        const v = linearBei(g.v, nx, ny, p.x, p.y);
         const st = Math.hypot(u, v) || 1;
         const tempo = 0.0035 + 0.0007 * st; // auch schwacher Wind bleibt sichtbar
-        const ax = x0 + (p.x / f) * dx;
-        const ay = y0 + (p.y / f) * dy;
+        const ax = x0 + (p.x / fx) * dx;
+        const ay = y0 + (p.y / fy) * dy;
         p.x += (u / st) * tempo;
         p.y += (v / st) * tempo;
         p.alter++;
-        const w = linearBei(werte, n, p.x, p.y);
+        const w = linearBei(werte, nx, ny, p.x, p.y);
         const s = !zeigeFarben || (ebene === 'niederschlag' && w < 0.1) ? 'grau' : stufeVon(ebene, w);
         let ziel = pfade.get(s);
         if (!ziel) pfade.set(s, (ziel = new Path2D()));
         ziel.moveTo(ax, ay);
-        ziel.lineTo(x0 + (p.x / f) * dx, y0 + (p.y / f) * dy);
+        ziel.lineTo(x0 + (p.x / fx) * dx, y0 + (p.y / fy) * dy);
       }
       for (const [s, pfad] of pfade) {
-        if (s === 'grau') ctx.strokeStyle = 'rgba(60,64,70,0.45)';
+        const dunkel = grundName === 'satellit'; // Satellit: dunkler Grund → helle Linien (Wolkenbild ist hell)
+        if (s === 'grau') ctx.strokeStyle = dunkel ? 'rgba(255,255,255,0.6)' : 'rgba(60,64,70,0.45)';
         else {
           const [r, gg, bb] = farbeRgb(ebene, stufenMitte(ebene, s));
-          ctx.strokeStyle = `rgba(${Math.round(r * 0.5)},${Math.round(gg * 0.5)},${Math.round(bb * 0.5)},0.7)`;
+          ctx.strokeStyle = dunkel
+            ? `rgba(${Math.round(r + (255 - r) * 0.6)},${Math.round(gg + (255 - gg) * 0.6)},${Math.round(bb + (255 - bb) * 0.6)},0.8)`
+            : `rgba(${Math.round(r * 0.5)},${Math.round(gg * 0.5)},${Math.round(bb * 0.5)},0.7)`;
         }
         ctx.stroke(pfad);
       }
@@ -614,8 +615,8 @@ WS.visuell = (() => {
     }
     /** Startet/stoppt die Animation je nach Sichtbarkeit und Einstellungen */
     function stromSteuern() {
-      const aktiv = zeigeStroemung && daten && !dreiD.an && strom.sichtbar && !document.hidden;
-      strom.canvas.hidden = !zeigeStroemung || dreiD.an;
+      const aktiv = zeigeStroemung && daten && strom.sichtbar && !document.hidden;
+      strom.canvas.hidden = !zeigeStroemung;
       if (aktiv && ruhig.matches) {
         // Weniger Bewegung gewünscht: einmal stehende Windlinien zeichnen
         strom.laeuft = false;
@@ -645,14 +646,14 @@ WS.visuell = (() => {
 
     // =================== Antippen: Werte an genau dieser Stelle ===================
     function infoBei(x, y, abstandKm) {
-      const n = daten.n;
+      const { nx, ny } = daten;
       const g = gitter();
       const i = index();
-      const temp = wertBei(g.temperatur, n, x, y);
-      const regen = Math.max(0, wertBei(g.niederschlag, n, x, y));
-      const u = wertBei(g.u, n, x, y);
-      const v = wertBei(g.v, n, x, y);
-      const wind = Math.max(0, wertBei(g.wind, n, x, y));
+      const temp = wertBei(g.temperatur, nx, ny, x, y);
+      const regen = Math.max(0, wertBei(g.niederschlag, nx, ny, x, y));
+      const u = wertBei(g.u, nx, ny, x, y);
+      const v = wertBei(g.v, nx, ny, x, y);
+      const wind = Math.max(0, wertBei(g.wind, nx, ny, x, y));
       const woher = ((Math.atan2(-u, -v) * 180) / Math.PI + 360) % 360;
       const lage = abstandKm < 2 ? 'gewählter Ort' : `${abstandKm} km vom gewählten Ort`;
       return `<div class="punkt-info">
@@ -682,49 +683,58 @@ WS.visuell = (() => {
       grenzen = L.latLngBounds([Math.min(...lats), Math.min(...lons)], [Math.max(...lats), Math.max(...lons)]);
       ausschnitt = null;
       strom.teilchen = [];
-      skalenBerechnen();
       einpassen();
     }
 
     /** Ausschnitt: ganz innerhalb des Rasters, damit die Farbe die Karte füllt */
     function einpassen() {
-      if (dreiD.an) return dreiD.einpassen();
       if (!el2d.offsetWidth) return; // versteckt → später
       k.invalidateSize({ pan: false });
-      if (grenzen) k.setView(grenzen.getCenter(), k.getBoundsZoom(grenzen.pad(-0.04), true), { animate: false });
+      // Mittelweg: fast das ganze Raster sichtbar, aber ohne große leere Ränder
+      // (auf dem Hochformat-Handy lassen sich die Seiten durch Wischen erreichen)
+      if (grenzen) {
+        const ganz = k.getBoundsZoom(grenzen.pad(-0.03), false);
+        const gefuellt = k.getBoundsZoom(grenzen.pad(-0.03), true);
+        k.setView(grenzen.getCenter(), (ganz + gefuellt) / 2, { animate: false });
+      }
       stromAusrichten();
       if (daten && ausschnittSetzen()) zeichnen();
     }
     // Nach dem Verschieben/Zoomen den Bildausschnitt neu berechnen
     k.on('moveend', () => {
-      if (!daten || dreiD.an) return;
+      if (!daten) return;
       if (ausschnittSetzen()) zeichnen();
     });
 
-    /** Neu malen – schnell genug für den Zeitschieber (ca. 5–10 ms) */
+    /** Neu malen: sofort als schnelle Vorschau, nach kurzer Ruhe gestochen scharf */
+    let feinTakt = 0;
     function zeichnen() {
       if (!daten) return;
       const g = gitter();
-      if (!ausschnitt) ausschnittSetzen();
+      if (!ausschnitt || fein) ausschnittSetzen(false);
       leinwand.style.display = zeigeFarben ? '' : 'none';
-      if (ausschnitt) {
+      if (ausschnitt && zeigeFarben) {
         const [sMin, sMax] = baenderMalen(g[ebene]);
         legendeZeichnen(sMin, sMax);
       }
-      if (dreiD.an) dreiD.zeichnen();
+      clearTimeout(feinTakt);
+      feinTakt = setTimeout(feinZeichnen, 220);
+      grundAktualisieren();
       stromSteuern();
+    }
+    function feinZeichnen() {
+      if (!daten || !zeigeFarben || !ausschnittSetzen(true)) return;
+      baenderMalen(gitter()[ebene]);
     }
 
     /** Legende: nur die Stufen, die gerade auf der Karte vorkommen */
     function legendeZeichnen(sMin, sMax) {
       const e = EBENEN[ebene];
       if (ebene === 'niederschlag') sMin = Math.max(1, sMin);
-      const schluessel = `${ebene}|${sMin}|${sMax}|${dreiD.an}`;
+      const schluessel = `${ebene}|${sMin}|${sMax}`;
       if (schluessel === legendeSchluessel) return;
       legendeSchluessel = schluessel;
-      const hinweis = dreiD.an
-        ? 'Säulenhöhe = Wert · Tippen zeigt genaue Werte'
-        : `${e.linienText} · Striche fließen mit dem Wind · Tippen zeigt genaue Werte`;
+      const hinweis = `${e.linienText} · Striche fließen mit dem Wind · Tippen zeigt genaue Werte`;
       if (sMax < sMin) {
         legendeEl.innerHTML = `<span>Kein Niederschlag in der Umgebung zu dieser Stunde.</span><span class="leise">${esc(hinweis)}</span>`;
         return;
@@ -743,120 +753,36 @@ WS.visuell = (() => {
         <span class="leise">${esc(hinweis)}</span>`;
     }
 
-    // =================== 3D (MapLibre, schräge Säulen) ===================
-    const dreiD = {
-      an: false,
-      karte: null,
+    // =================== Grundkarte: Karte / Satellit / Satellit mit Wolken ===================
+    /** Datum für das Wolken-Satellitenbild: Tag der gewählten Stunde, höchstens das neueste Bild */
+    function satellitenTag() {
+      const neu = neuesterSatellitenTag();
+      const tag = (zeitpunkt || '').slice(0, 10);
+      return tag && tag < neu ? tag : neu;
+    }
+    function grundAktualisieren() {
+      const tag = grundName === 'wolken' ? satellitenTag() : '';
+      if (grundEbene && grundEbene.name === grundName && grundTag === tag) return;
+      const g = GRUNDKARTEN[grundName];
+      const alt = grundEbene;
+      grundEbene = L.tileLayer(g.url.replace('{datum}', tag), g.optionen);
+      grundEbene.name = grundName;
+      grundEbene.addTo(k);
+      grundTag = tag;
+      // alte Kacheln erst entfernen, wenn die neuen da sind → kein weißes Blitzen
+      if (alt) grundEbene.once('load', () => alt.remove());
+      setTimeout(() => alt && k.hasLayer(alt) && alt.remove(), 4000);
+      el2d.classList.toggle('grund-satellit', grundName !== 'karte');
+      if (bedienung.grundEl) {
+        bedienung.grundEl.querySelectorAll('[data-grund]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.grund === grundName)));
+        const hinweis = bedienung.grundEl.querySelector('.grund-datum');
+        if (hinweis) hinweis.textContent = grundName === 'wolken' ? `Wolken vom ${new Date(tag + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}` : '';
+      }
+    }
+    grundAktualisieren();
 
-      async einschalten() {
-        if (!bedienung.el3d) return;
-        await maplibreLaden();
-        this.an = true;
-        el2d.hidden = true;
-        bedienung.el3d.hidden = false;
-        if (!this.karte) await this.erstellen();
-        this.karte.resize();
-        this.einpassen();
-        legendeSchluessel = '';
-        zeichnen();
-      },
-
-      ausschalten() {
-        this.an = false;
-        if (bedienung.el3d) bedienung.el3d.hidden = true;
-        el2d.hidden = false;
-        legendeSchluessel = '';
-        einpassen();
-        zeichnen();
-      },
-
-      async erstellen() {
-        const m = new maplibregl.Map({
-          container: bedienung.el3d,
-          style: {
-            version: 8,
-            sources: { grund: { type: 'raster', tiles: GRUNDKARTE.kacheln, tileSize: 256, attribution: GRUNDKARTE.quelle } },
-            layers: [{
-              id: 'grund', type: 'raster', source: 'grund',
-              paint: { 'raster-saturation': -1, 'raster-brightness-min': 0.25, 'raster-contrast': -0.25, 'raster-opacity': 0.85 },
-            }],
-          },
-          center: [mitteOrt.lon, mitteOrt.lat],
-          zoom: 8,
-          ...SCHRAEG,
-          cooperativeGestures: true, // Seite scrollt normal weiter; Karte mit Strg/zwei Fingern bewegen
-          attributionControl: { compact: true },
-        });
-        m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
-        // Nur auf die Kartenbeschreibung warten – nicht auf alle Kacheln (das kann dauern)
-        if (!m.isStyleLoaded()) await new Promise((fertig) => m.once('style.load', fertig));
-        m.addSource('saeulen', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-        m.addLayer({
-          id: 'saeulen', type: 'fill-extrusion', source: 'saeulen',
-          paint: {
-            'fill-extrusion-color': ['get', 'farbe'],
-            'fill-extrusion-height': ['get', 'hoehe'],
-            'fill-extrusion-base': 0,
-            'fill-extrusion-opacity': 0.88,
-          },
-        });
-        m.on('click', 'saeulen', (e) => {
-          const nr = e.features[0].properties.nr;
-          if (!daten) return;
-          const n = daten.n;
-          const p = daten.punkte[nr];
-          const km = Math.round(k.distance([mitteOrt.lat, mitteOrt.lon], [p.lat, p.lon]) / 1000);
-          new maplibregl.Popup({ maxWidth: '240px' }).setLngLat(e.lngLat).setHTML(infoBei(nr % n, Math.floor(nr / n), km)).addTo(m);
-        });
-        m.on('mouseenter', 'saeulen', () => (m.getCanvas().style.cursor = 'pointer'));
-        m.on('mouseleave', 'saeulen', () => (m.getCanvas().style.cursor = ''));
-        this.karte = m;
-      },
-
-      einpassen() {
-        if (!this.karte || !grenzen) return;
-        const { lat: dLat, lon: dLon } = daten.schritt;
-        this.karte.fitBounds(
-          [[grenzen.getWest() - dLon / 2, grenzen.getSouth() - dLat / 2], [grenzen.getEast() + dLon / 2, grenzen.getNorth() + dLat / 2]],
-          { padding: 10, duration: 0, ...SCHRAEG }
-        );
-        // In der Schrägansicht wirkt der Ausschnitt sonst zu klein → etwas näher heran
-        this.karte.jumpTo({ zoom: this.karte.getZoom() + 0.3 });
-      },
-
-      /** Säulen: Grundfläche 70 % der Kachel, Höhe nach Wert (bis 20 km – gut sichtbar) */
-      zeichnen() {
-        if (!this.karte || !daten || !this.karte.getSource('saeulen')) return;
-        const i = index();
-        const e = EBENEN[ebene];
-        const a = daten.schritt.lat * 0.35;
-        const b = daten.schritt.lon * 0.35;
-        const features = [];
-        daten.punkte.forEach((p, nr) => {
-          const wert = p.h[e.feld][i];
-          if (wert === null || wert === undefined) return;
-          features.push({
-            type: 'Feature',
-            properties: { nr, farbe: farbe(ebene, wert), hoehe: 500 + stelle(wert, skalen[ebene]) * 20000 },
-            geometry: {
-              type: 'Polygon',
-              coordinates: [[[p.lon - b, p.lat - a], [p.lon + b, p.lat - a], [p.lon + b, p.lat + a], [p.lon - b, p.lat + a], [p.lon - b, p.lat - a]]],
-            },
-          });
-        });
-        this.karte.getSource('saeulen').setData({ type: 'FeatureCollection', features });
-      },
-
-      ortWechseln() {
-        if (this.karte && this.karte.getSource('saeulen')) {
-          this.karte.getSource('saeulen').setData({ type: 'FeatureCollection', features: [] });
-          this.karte.jumpTo({ center: [mitteOrt.lon, mitteOrt.lat] });
-        }
-      },
-    };
-
-    // ---- Bedienelemente: Flächen / Windlinien / 3D ----
-    const { farbenEl, stroemungEl, knopf3d, statusEl } = bedienung;
+    // ---- Bedienelemente: Flächen / Windlinien / Grundkarte ----
+    const { farbenEl, stroemungEl, grundEl } = bedienung;
     if (farbenEl) {
       farbenEl.checked = zeigeFarben;
       farbenEl.addEventListener('change', () => {
@@ -874,23 +800,15 @@ WS.visuell = (() => {
         stromSteuern();
       });
     }
-    if (knopf3d) {
-      knopf3d.addEventListener('click', async () => {
-        if (dreiD.an) {
-          dreiD.ausschalten();
-          knopf3d.setAttribute('aria-pressed', 'false');
-          return;
-        }
-        knopf3d.disabled = true;
-        try {
-          await dreiD.einschalten();
-          knopf3d.setAttribute('aria-pressed', 'true');
-        } catch (e) {
-          if (statusEl) statusEl.textContent = '⚠️ ' + e.message;
-          dreiD.ausschalten();
-        } finally {
-          knopf3d.disabled = false;
-        }
+    if (grundEl) {
+      grundEl.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-grund]');
+        if (!b) return;
+        grundName = b.dataset.grund;
+        localStorage.setItem('ws-karte-grund', grundName);
+        grundAktualisieren();
+        strom.teilchen = [];
+        stromAusrichten();
       });
     }
 
@@ -902,7 +820,6 @@ WS.visuell = (() => {
       setzeDaten(d) {
         daten = d;
         aufbauen();
-        if (dreiD.an) dreiD.einpassen();
         zeichnen();
       },
       setzeEbene(e) { ebene = e; localStorage.setItem('ws-karten-ebene', e); zeichnen(); },
@@ -919,7 +836,6 @@ WS.visuell = (() => {
         mitte.setLatLng([o.lat, o.lon]);
         k.setView([o.lat, o.lon], 9);
         stromAusrichten();
-        dreiD.ortWechseln();
       },
     };
   }
