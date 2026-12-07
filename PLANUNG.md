@@ -198,3 +198,17 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - Mehr Tiere für „normales“ Wetter (bei bewölktem, kühlem Wetter passt oft nur der Igel)
 - Diagramm-Legende der Klimamodelle ist auf dem Handy groß
 - GitHub-Repository anlegen und GitHub Pages einrichten
+
+## 10. Ladezeiten & Kontingent (Dez. 2026)
+
+- Gemessene Kosten (Header `X-RateLimit-Cost`): Vorhersage „Jetzt“ ≈ 1,5 · Ensemble ≈ 190 · Archiv seit 1940 ≈ 1150 · Klima 1950–2050 ≈ 3500 Punkte pro Ort.
+- Grenzen pro API: 600/Minute, 5000/Stunde, 10000/Tag.
+- Strategie: alle Bereiche parallel im Hintergrund, pro API eine Warteschlange; die App liest das Restkontingent aus den Headern und wartet nur auf das **Minuten**-Limit (Hinweis unten mit Countdown). Ist das Stunden- oder Tages-Limit erreicht, kommt sofort eine verständliche Meldung.
+- Ensemble in zwei Abrufe geteilt (Modelle bis 15 Tage / Modelle bis 35 Tage); Archiv in 4 Teile (alte Jahrzehnte 30 Tage gespeichert, laufendes Jahr 1 Tag).
+- Klima-API: nur bis 2050 verfügbar – **2100 bietet Open-Meteo nicht an**.
+
+## 11. Schnee-Detektiv (Kinder)
+
+- Unterschieden: Flocken (≥ 0,1 cm Neuschnee), richtiger Schnee (≥ 1 cm), Schneedecke (≥ 1 cm liegend).
+- Zuletzt: ERA5-Archiv + letzte 7 Tage aus der Vorhersage.
+- Nächstes Mal: 16 Tage Vorhersage → bis 35 Tage Szenario-Wahrscheinlichkeit → danach Schnee-Kalender (Mittel 1991–2020 je Monat) als Ausblick für ein Jahr; das ist **keine** Vorhersage.

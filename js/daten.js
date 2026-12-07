@@ -82,17 +82,35 @@ WS.daten = (() => {
     precipitation: { name: 'Niederschlag', einheit: 'mm', tagesWert: 'summe' },
     wind_gusts_10m: { name: 'Windböen', einheit: 'km/h', tagesWert: 'max' },
     cloud_cover: { name: 'Bewölkung', einheit: '%', tagesWert: 'mittel' },
+    snowfall: { name: 'Schneefall', einheit: 'cm', tagesWert: 'summe' },
   };
 
-  async function ensembleRoh(ort, tage = 35) {
-    return WS.api.holen('ensemble', {
-      latitude: ort.lat,
-      longitude: ort.lon,
-      timezone: 'auto',
-      forecast_days: tage,
-      hourly: Object.keys(SZENARIO_VARIABLEN),
-      models: ENSEMBLE.map((m) => m.id),
-    });
+  /**
+   * Holt alle Ensemble-Läufe – aufgeteilt in ZWEI Abrufe, die parallel laufen:
+   *  • kurz: Modelle mit bis zu 15 Tagen Reichweite, nur 15 Tage angefragt
+   *  • lang: GFS und GEM, 35 Tage
+   * Warum? Open-Meteo berechnet die Kosten nach den angefragten Tagen.
+   * Fragt man alle Modelle für 35 Tage an, zahlt man für 20 Tage, in denen
+   * die Kurzstrecken-Modelle gar keine Daten haben. So sind es etwa ein
+   * Drittel weniger Kosten – bei exakt denselben Daten.
+   */
+  async function ensembleRoh(ort) {
+    const basis = { latitude: ort.lat, longitude: ort.lon, timezone: 'auto', hourly: Object.keys(SZENARIO_VARIABLEN) };
+    const kurzModelle = ENSEMBLE.filter((m) => m.tage <= 15).map((m) => m.id);
+    const langModelle = ENSEMBLE.filter((m) => m.tage > 15).map((m) => m.id);
+    const [kurz, lang] = await Promise.all([
+      WS.api.holen('ensemble', { ...basis, forecast_days: 15, models: kurzModelle }),
+      WS.api.holen('ensemble', { ...basis, forecast_days: 35, models: langModelle }),
+    ]);
+    // Zusammenführen: Zeitachse vom langen Abruf, kurze Reihen mit Lücken (null) auffüllen
+    const zeit = lang.hourly.time;
+    const index = new Map(kurz.hourly.time.map((t, i) => [t, i]));
+    const hourly = { ...lang.hourly };
+    for (const [schluessel, werte] of Object.entries(kurz.hourly)) {
+      if (schluessel === 'time') continue;
+      hourly[schluessel] = zeit.map((t) => (index.has(t) ? werte[index.get(t)] : null));
+    }
+    return { ...lang, hourly };
   }
 
   /**
@@ -258,16 +276,45 @@ WS.daten = (() => {
   // ========================================================================
   // 4. FRÜHER  (Historical-API, ERA5 ab 1940)
   // ========================================================================
-  async function frueher(ort) {
+  const FRUEHER_WERTE = ['temperature_2m_mean', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum', 'snowfall_sum'];
+
+  /**
+   * Lädt die Tageswerte seit 1940 in vier Stücken statt in einem riesigen Abruf.
+   * Warum? Ein Abruf über 85 Jahre kostet über 1000 Punkte – mehr als das
+   * Minuten-Kontingent (600). In Stücken verteilt die Warteschlange (api.js)
+   * die Abrufe auf mehrere Minuten. Die drei alten Stücke ändern sich nie und
+   * bleiben 30 Tage gespeichert; nur das aktuelle Jahr wird täglich neu geholt.
+   * @param fortschritt  wird mit (fertig, gesamt) aufgerufen
+   */
+  async function archivSeit1940(ort, fortschritt = () => {}) {
     const ende = vorTagen(6); // ERA5 hat ca. 5 Tage Verzögerung
-    const d = await WS.api.holen('archive', {
-      latitude: ort.lat,
-      longitude: ort.lon,
-      timezone: 'auto',
-      start_date: '1940-01-01',
-      end_date: ende,
-      daily: ['temperature_2m_mean', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum'],
-    });
+    const jahr = Number(ende.slice(0, 4));
+    const stuecke = [
+      { start: '1940-01-01', ende: '1969-12-31', gueltigMin: 30 * 24 * 60 },
+      { start: '1970-01-01', ende: '1999-12-31', gueltigMin: 30 * 24 * 60 },
+      { start: '2000-01-01', ende: `${jahr - 1}-12-31`, gueltigMin: 30 * 24 * 60 },
+      { start: `${jahr}-01-01`, ende, gueltigMin: 24 * 60 },
+    ];
+    const daily = { time: [] };
+    FRUEHER_WERTE.forEach((w) => (daily[w] = []));
+    let fertig = 0;
+    fortschritt(fertig, stuecke.length);
+    for (const s of stuecke) {
+      const d = await WS.api.holen(
+        'archive',
+        { latitude: ort.lat, longitude: ort.lon, timezone: 'auto', start_date: s.start, end_date: s.ende, daily: FRUEHER_WERTE },
+        { gueltigMin: s.gueltigMin }
+      );
+      daily.time.push(...d.daily.time);
+      FRUEHER_WERTE.forEach((w) => daily[w].push(...d.daily[w]));
+      fortschritt(++fertig, stuecke.length);
+    }
+    return { daily };
+  }
+
+  async function frueher(ort, fortschritt) {
+    const d = await archivSeit1940(ort, fortschritt);
+    const ende = d.daily.time[d.daily.time.length - 1];
     const t = d.daily.time;
     const mittel = d.daily.temperature_2m_mean;
     const max = d.daily.temperature_2m_max;
@@ -332,6 +379,96 @@ WS.daten = (() => {
       kaeltester: extrem(min, (a, b) => a < b),
       nassester: extrem(regen, (a, b) => a > b),
       gleicherTag,
+      tage: t,
+      schneefall: d.daily.snowfall_sum, // cm pro Tag – für die Schnee-Infos
+    };
+  }
+
+  // ========================================================================
+  // 4b. SCHNEE  (für den Kinder-Modus)
+  // Drei Arten, weil sie sich deutlich unterscheiden:
+  //   flocken:    es hat überhaupt geschneit (mehr als 0,1 cm – kleinere Werte
+  //               sind oft nur Rechen-Rauschen des Modells)
+  //   neuschnee:  mindestens 1 cm Neuschnee an einem Tag
+  //   decke:      Schnee lag am Boden (Schneehöhe mindestens 1 cm)
+  // ========================================================================
+  const SCHNEE = { flocken: 0.1, neuschnee: 1, decke: 1 }; // cm
+
+  /**
+   * @param f    Ergebnis von frueher()   (Schneefall seit 1940)
+   * @param roh  Ensemble-Rohdaten (für die Wahrscheinlichkeit bis 35 Tage), optional
+   * @param gewichte Modellgewichte, optional
+   */
+  async function schnee(ort, f, roh, gewichte) {
+    // Letzte und nächste Tage aus der Vorhersage (füllt die 5-Tage-Lücke von ERA5)
+    const v = await WS.api.holen('forecast', {
+      latitude: ort.lat, longitude: ort.lon, timezone: 'auto',
+      past_days: 7, forecast_days: 16,
+      daily: ['snowfall_sum'],
+      hourly: ['snow_depth'],
+    });
+    // Schneehöhe der letzten 12 Monate aus dem Archiv (Stundenwerte, in Metern)
+    const decke = await WS.api.holen('archive', {
+      latitude: ort.lat, longitude: ort.lon, timezone: 'auto',
+      start_date: vorTagen(365), end_date: vorTagen(6), hourly: ['snow_depth'],
+    }, { gueltigMin: 24 * 60 }).catch(() => null);
+
+    const heute = isoDatum(new Date());
+
+    // ---- Wann zuletzt? ----
+    const tageMitWert = new Map(); // Datum → Schneefall in cm
+    f.tage.forEach((t, i) => tageMitWert.set(t, f.schneefall[i]));
+    v.daily.time.forEach((t, i) => { if (t <= heute && v.daily.snowfall_sum[i] !== null) tageMitWert.set(t, v.daily.snowfall_sum[i]); });
+    const letzterTag = (schwelle) => {
+      const sortiert = [...tageMitWert.keys()].filter((t) => t <= heute).sort().reverse();
+      return sortiert.find((t) => (tageMitWert.get(t) || 0) >= schwelle) || null;
+    };
+    // Schneedecke: Stundenwerte → Tage mit Schneehöhe ≥ 1 cm
+    const deckeTage = new Set();
+    const deckeAus = (h) => h && h.hourly && h.hourly.time.forEach((t, i) => {
+      const m = h.hourly.snow_depth[i];
+      if (m !== null && m * 100 >= SCHNEE.decke && t.slice(0, 10) <= heute) deckeTage.add(t.slice(0, 10));
+    });
+    deckeAus(decke);
+    deckeAus(v);
+    const letzteDecke = [...deckeTage].sort().pop() || null;
+
+    // ---- Wann wieder? ----
+    // 1) nächste 16 Tage: Vorhersage
+    const naechsterVorhersage = (schwelle) => {
+      const i = v.daily.time.findIndex((t, j) => t > heute && (v.daily.snowfall_sum[j] || 0) >= schwelle);
+      return i >= 0 ? { datum: v.daily.time[i], cm: v.daily.snowfall_sum[i] } : null;
+    };
+    // 2) bis 35 Tage: Wahrscheinlichkeit aus den Szenarien (≥ 1 cm am Tag)
+    let szenario = null;
+    if (roh) {
+      const s = szenarien(roh, 'snowfall', gewichte);
+      const tage = s.tage
+        .filter((t) => t.tag > heute && t.werte.length)
+        .map((t) => ({ datum: t.tag, wkt: S.anteil(t.werte, t.gw, (x) => x >= SCHNEE.neuschnee) }));
+      szenario = {
+        erster: tage.find((t) => t.wkt >= 0.3) || null, // erster Tag mit mindestens 30 % Chance
+        hoechster: tage.reduce((a, b) => (!a || b.wkt > a.wkt ? b : a), null),
+        bis: tage.length ? tage[tage.length - 1].datum : null,
+      };
+    }
+    // 3) restliches Jahr: Schneekalender aus 1991–2020 (keine Vorhersage!)
+    const kalender = Array.from({ length: 12 }, () => ({ flocken: 0, neuschnee: 0 }));
+    f.tage.forEach((t, i) => {
+      const j = Number(t.slice(0, 4));
+      if (j < 1991 || j > 2020) return;
+      const m = Number(t.slice(5, 7)) - 1;
+      const cm = f.schneefall[i] || 0;
+      if (cm >= SCHNEE.flocken) kalender[m].flocken++;
+      if (cm >= SCHNEE.neuschnee) kalender[m].neuschnee++;
+    });
+    kalender.forEach((k) => { k.flocken /= 30; k.neuschnee /= 30; }); // Durchschnitt pro Jahr
+
+    return {
+      zuletzt: { flocken: letzterTag(SCHNEE.flocken), neuschnee: letzterTag(SCHNEE.neuschnee), decke: letzteDecke },
+      naechster: { flocken: naechsterVorhersage(SCHNEE.flocken), neuschnee: naechsterVorhersage(SCHNEE.neuschnee) },
+      szenario,
+      kalender,
     };
   }
 
@@ -402,7 +539,7 @@ WS.daten = (() => {
   // Die genaue Formel ist nicht veröffentlicht – das hier ist nur eine Schätzung.
   // ========================================================================
   function kostenSchaetzung(bereich, anzahlOrte) {
-    const proOrt = { jetzt: 1, szenarien: 80, genauigkeit: 6, frueher: 250, zukunft: 300 };
+    const proOrt = { jetzt: 1.5, szenarien: 190, genauigkeit: 40, frueher: 1150, zukunft: 3500 }; // gemessen bzw. hochgerechnet (X-RateLimit-Cost)
     return Math.round((proOrt[bereich] || 1) * anzahlOrte);
   }
 
@@ -416,6 +553,7 @@ WS.daten = (() => {
     genauigkeit,
     gewichteAusGenauigkeit,
     frueher,
+    schnee,
     KLIMA_MODELLE,
     zukunft,
     kostenSchaetzung,

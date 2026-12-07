@@ -28,7 +28,32 @@ WS.ui = (() => {
   }
 
   // ---- Abrufzähler in der Fußzeile ---------------------------------------
+  /** Zeigt unten einen Hinweis, solange auf das Open-Meteo-Kontingent gewartet wird */
+  function warteHinweisVerbinden() {
+    const box = document.createElement('div');
+    box.className = 'warte-hinweis';
+    box.setAttribute('role', 'status');
+    box.hidden = true;
+    document.body.appendChild(box);
+    const wartend = new Map(); // api → Ende des Wartens (ms)
+    let takt = null;
+    const zeigen = () => {
+      const rest = Math.max(0, ...[...wartend.values()].map((e) => Math.ceil((e - Date.now()) / 1000)));
+      box.hidden = rest <= 0;
+      box.textContent = `Open-Meteo-Kontingent für diese Minute verbraucht – es geht in ${rest} s automatisch weiter.`;
+      if (rest <= 0) { clearInterval(takt); takt = null; }
+    };
+    document.addEventListener('ws-warten', (e) => {
+      const { api, sekunden } = e.detail;
+      if (sekunden > 0) wartend.set(api, Date.now() + sekunden * 1000);
+      else wartend.delete(api);
+      if (!takt) takt = setInterval(zeigen, 1000);
+      zeigen();
+    });
+  }
+
   function zaehlerVerbinden(element) {
+    warteHinweisVerbinden();
     if (!element) return;
     const zeigen = (n) => (element.textContent = `${n} Abrufe in dieser Sitzung (Zwischenspeicher spart weitere)`);
     zeigen(WS.api.abrufZahl());

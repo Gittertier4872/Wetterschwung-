@@ -63,7 +63,7 @@
     WS.orte.speichern(ort);
     markierung.setLatLng([ort.lat, ort.lon]);
     if (zentrieren) karte.setView([ort.lat, ort.lon], 9);
-    Object.assign(z, { jetzt: null, ensemble: null, gewichte: null, gewichteQuelle: null, frueher: null, zukunft: null });
+    Object.assign(z, { jetzt: null, ensemble: null, gewichte: null, gewichteQuelle: null, frueher: null, zukunft: null, schnee: null });
     z.genauigkeit = new Map();
     allesLaden();
     document.querySelector('#jetzt').scrollIntoView({ behavior: 'smooth' });
@@ -74,18 +74,19 @@
     document.title = `${ort.name} – Wetterschwung`;
     beobachter.forEach((b) => b && b.disconnect());
 
+    // Alle Abschnitte laden sofort im Hintergrund – und zwar GLEICHZEITIG:
+    // Jede Open-Meteo-API (Ensemble, Archiv, Klima …) hat ihr eigenes Kontingent,
+    // sie bremsen sich also nicht gegenseitig. Innerhalb einer API sorgt die
+    // Warteschlange in api.js dafür, dass das Minuten-Limit eingehalten wird.
+    for (const id of ['#szen-inhalt', '#gen-inhalt', '#frueher-inhalt', '#zukunft-inhalt']) {
+      ui.laden($(id), 'Wird im Hintergrund geladen …');
+    }
+    $('#kind-schnee').innerHTML = '';
     ladeJetzt();
-    // Die großen Datenmengen erst laden, wenn man hinscrollt
-    const verzoegert = [
-      ['#szenarien', '#szen-inhalt', ladeSzenarien],
-      ['#genauigkeit', '#gen-inhalt', ladeGenauigkeit],
-      ['#frueher', '#frueher-inhalt', ladeFrueher],
-      ['#zukunft', '#zukunft-inhalt', ladeZukunft],
-    ];
-    beobachter = verzoegert.map(([abschnitt, inhalt, funktion]) => {
-      $(inhalt).innerHTML = '<p class="hinweis-klein">Wird geladen, sobald du hierher scrollst …</p>';
-      return ui.beiSichtbarkeit($(abschnitt), funktion);
-    });
+    ladeSzenarien();
+    ladeGenauigkeit();
+    ladeFrueher();
+    ladeZukunft();
   }
 
   /** Prüft nach einem Abruf, ob inzwischen ein anderer Ort gewählt wurde */
@@ -228,6 +229,7 @@
       if (veraltet(o)) return;
       z.ensemble = roh;
       szenarienZeigen();
+      ladeSchnee(); // Schnee-Wahrscheinlichkeit bis 35 Tage ergänzen
       // Gewichte aus der Trefferquote im Hintergrund nachladen
       gewichteAktualisieren();
     } catch (e) {
@@ -628,13 +630,86 @@
     const box = $('#frueher-inhalt');
     ui.laden(box, 'Lade Wetterdaten seit 1940 …');
     try {
-      const f = await WS.daten.frueher(o);
+      const f = await WS.daten.frueher(o, (fertig, gesamt) => {
+        if (!veraltet(o) && fertig < gesamt) {
+          ui.laden(box, `Lade Wetterdaten seit 1940 … (Teil ${fertig + 1} von ${gesamt}). Beim ersten Besuch eines Ortes kann das 1–2 Minuten dauern, danach ist es gespeichert.`);
+        }
+      });
       if (veraltet(o)) return;
       z.frueher = f;
       frueherZeigen();
+      ladeSchnee();
     } catch (e) {
       ui.fehler(box, e, ladeFrueher);
     }
+  }
+
+  // ---- Schnee (Kinder): braucht die Daten seit 1940, Szenarien optional ----
+  async function ladeSchnee() {
+    const o = ort;
+    if (!z.frueher) return;
+    try {
+      const s = await WS.daten.schnee(o, z.frueher, z.ensemble, z.gewichte);
+      if (veraltet(o)) return;
+      z.schnee = s;
+      schneeZeigen();
+    } catch (e) {
+      console.warn('Schnee-Infos nicht verfügbar:', e);
+    }
+  }
+
+  function schneeZeigen() {
+    const s = z.schnee;
+    const box = $('#kind-schnee');
+    if (!s || !box) return;
+    const heute = new Date(new Date().toDateString());
+    const vorTagen = (d) => Math.round((heute - new Date(d + 'T00:00')) / 864e5);
+    const wann = (d) => {
+      if (!d) return 'seit über einem Jahr nicht';
+      const n = vorTagen(d);
+      return n === 0 ? 'heute' : n === 1 ? 'gestern' : `am ${ui.datum(d)} (vor ${n} Tagen)`;
+    };
+    const wannSeit1940 = (d) => (d ? wann(d) : 'seit 1940 noch nie');
+    const monate = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+    const maxTage = Math.max(1, ...s.kalender.map((k) => k.flocken));
+    const besterMonat = s.kalender.reduce((b, k, i) => (k.neuschnee > s.kalender[b].neuschnee ? i : b), 0);
+
+    // Nächster Schnee: erst Vorhersage (16 Tage), dann Szenarien (35 Tage), sonst Kalender
+    let naechster;
+    if (s.naechster.neuschnee) {
+      naechster = `Die Wetter-Vorhersage sagt: <strong>${ui.wochentag(s.naechster.neuschnee.datum)}, ${ui.datum(s.naechster.neuschnee.datum)}</strong> könnte es richtig schneien (etwa ${ui.r(s.naechster.neuschnee.cm)} cm).`;
+    } else if (s.szenario && s.szenario.erster) {
+      const zehn = Math.round(s.szenario.erster.wkt * 10);
+      naechster = `Am <strong>${ui.datum(s.szenario.erster.datum)}</strong> rechnen ${zehn} von 10 Wetter-Computern mit mindestens 1 cm Schnee.`;
+    } else if (s.naechster.flocken) {
+      naechster = `Ein paar Flocken könnte es am <strong>${ui.datum(s.naechster.flocken.datum)}</strong> geben – richtig viel Schnee ist aber nicht in Sicht.`;
+    } else {
+      naechster = `In den nächsten ${s.szenario && s.szenario.bis ? '5 Wochen' : '2 Wochen'} sieht es nicht nach Schnee aus.`;
+    }
+
+    box.innerHTML = `
+      <h3>❄️ Schnee-Detektiv</h3>
+      <p class="kind-satz"><strong>Wann hat es zuletzt geschneit?</strong></p>
+      <ul class="schnee-liste">
+        <li>Ein paar Flocken: ${wannSeit1940(s.zuletzt.flocken)}</li>
+        <li>Richtig Schnee (mindestens 1 cm neu): ${wannSeit1940(s.zuletzt.neuschnee)}</li>
+        <li>Schnee lag auf dem Boden: ${wann(s.zuletzt.decke)}</li>
+      </ul>
+      <p class="kind-satz"><strong>Wann schneit es wieder?</strong></p>
+      <p class="kind-hinweis">${naechster}</p>
+      <p class="kind-satz"><strong>Der Schnee-Kalender</strong> – so oft schneit es hier normalerweise
+        (Durchschnitt 1991–2020, <em>keine</em> Vorhersage, denn so weit kann niemand das Wetter vorhersagen):</p>
+      <div class="schnee-kalender" role="img" aria-label="Schneetage pro Monat">
+        ${s.kalender.map((k, i) => `
+          <div class="schnee-monat${i === heute.getMonth() ? ' jetzt' : ''}" title="${monate[i]}: ${ui.r(k.flocken)} Tage mit Flocken, ${ui.r(k.neuschnee)} Tage mit ≥ 1 cm">
+            <span class="saeule" style="height:${Math.round((k.flocken / maxTage) * 100)}%"><span class="kern" style="height:${k.flocken ? Math.round((k.neuschnee / k.flocken) * 100) : 0}%"></span></span>
+            <small>${monate[i]}</small>
+          </div>`).join('')}
+      </div>
+      <p class="hinweis-klein">Hell: Tage mit Flocken · Dunkel: Tage mit mindestens 1 cm Neuschnee</p>
+      ${s.kalender[besterMonat].neuschnee >= 0.5
+        ? `<p class="kind-satz">Die besten Chancen auf richtigen Schnee gibt es hier im <strong>${['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][besterMonat]}</strong> – an etwa ${Math.round(s.kalender[besterMonat].neuschnee)} Tagen.</p>`
+        : '<p class="kind-satz">Hier schneit es nur ganz selten richtig.</p>'}`;
   }
 
   function frueherZeigen() {
@@ -773,6 +848,8 @@
             Die Spannweite der 7 Linien zeigt diese Unsicherheit.</p>
           <p><strong>3. Natürliche Schwankungen:</strong> Auch ohne Klimawandel gibt es warme und kalte Jahre.
             Darum sind die Linien zackig – sie sagen <em>Trends</em> voraus, nicht das Wetter an einem bestimmten Tag.</p>
+          <p><strong>Warum nicht bis 2100?</strong> Die Klima-API von Open-Meteo reicht nur bis 2050.
+            Projektionen bis 2100 gibt es z. B. beim Copernicus-Klimadienst der EU, der aber eine Registrierung erfordert.</p>
         </div>
         <div class="nur-kind">
           <p>Das hängt vor allem davon ab, wie viele Abgase wir Menschen in die Luft pusten – zum Beispiel aus Autos, Fabriken und Heizungen.

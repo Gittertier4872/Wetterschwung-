@@ -326,6 +326,28 @@ details.erklaerung > div { max-width: 66ch; }
 .frosch-liste li { display: flex; align-items: center; gap: .7rem; padding: .6rem 0; font-size: 1.1rem; border-bottom: 2px dashed var(--linie); }
 .frosch-liste .medaille { font-size: 1.8rem; }
 
+/* ---- Schnee-Detektiv (Kinder) ---- */
+.schnee-liste { margin: .25rem 0 .75rem; padding-left: 1.2rem; font-size: 1.05rem; }
+.schnee-kalender {
+  display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px;
+  height: 120px; align-items: end; margin: .5rem 0;
+}
+.schnee-monat { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+.schnee-monat .saeule {
+  width: 100%; max-width: 28px; min-height: 2px; border-radius: 6px 6px 2px 2px;
+  background: #cfe6f5; display: flex; align-items: flex-end; overflow: hidden;
+}
+.schnee-monat .kern { width: 100%; background: #3b8fc4; }
+.schnee-monat small { font-size: .7rem; color: var(--text-leise); margin-top: 3px; }
+.schnee-monat.jetzt small { color: var(--akzent); font-weight: 700; }
+
+/* ---- Hinweis, wenn auf das Open-Meteo-Kontingent gewartet wird ---- */
+.warte-hinweis {
+  position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 2000;
+  max-width: calc(100% - 2rem); padding: .6rem 1rem; border-radius: var(--radius-gross);
+  background: var(--text); color: var(--papier); font-size: .85rem; box-shadow: 0 6px 20px rgba(0,0,0,.2);
+}
+
 /* ---- Laden & Fehler ---- */
 .laden { display: flex; align-items: center; gap: .6rem; color: var(--text-leise); }
 .kreisel {
