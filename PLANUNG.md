@@ -34,6 +34,18 @@ Modellgewichte, frei wählbare Auswertungszeiträume.
 - **Quiz & Schätzen**: „War es 1950 wärmer oder kälter als heute?“
 - **Wetterfrosch-Wette**: Welches Modell („Wetterfrosch“) hat diese Woche am besten geraten?
 
+- **„Perfekt für …“ – Tiere zum Wetter**
+  - Tiere, die sich freuen: „Perfekt für Schnecken und Frösche 🐌🐸“ (Regen), „Perfekt für Eidechsen 🦎“ (Sonne)
+  - Tiere, denen das Wetter nicht gefällt: „Der Igel bleibt heute lieber im Laubhaufen 🦔“
+  - Aufbau in drei Stufen:
+    1. **Ein Satz**, warum: „Schnecken mögen Regen, weil ihre Haut dann nicht austrocknet.“
+    2. **Sekundärbereich** in Kindersprache mit mehr Infos (z. B. Wo lebt das Tier? Was macht es bei diesem Wetter?)
+    3. **„Mehr Infos“-Knopf**, der weitere Fakten aufklappt
+  - Vorkommen: beim heutigen Wetter auf der Hauptseite (ein Tier freut sich, eines versteckt sich),
+    im Wetter-Duell des Vergleichs („In München ist Pinguin-Wetter, auf Mallorca Eidechsen-Wetter“)
+    und im Quiz („Welches Tier freut sich über dieses Wetter?“)
+  - Die Tiere stehen in einer eigenen Datendatei (Tier, Emoji, Wetterbedingung, Satz, Infos), damit man leicht neue ergänzen kann
+
 Die Hinweise kommen aus einem **Regel-Generator** („wenn Bedingung X, dann Spruch Y“), der leicht erweiterbar ist.
 
 ## 3. Abschnitte der Seite (Reihenfolge von oben nach unten)
