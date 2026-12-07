@@ -40,9 +40,12 @@ WS.ui = (() => {
     element.innerHTML = `<p class="laden" role="status"><span class="kreisel" aria-hidden="true"></span>${text}</p>`;
   }
   function fehler(element, err, nochmal) {
-    element.innerHTML = `<div class="fehlerbox" role="alert"><p>⚠️ ${err.message || err}</p>
+    element.innerHTML = `<div class="fehlerbox" role="alert"><p>⚠️ ${esc(err.message || err)}</p>
+      ${err.technisch ? `<p class="hinweis-klein">Technisch: ${esc(err.technisch)}</p>` : ''}
+      ${err.url ? `<p class="hinweis-klein"><a href="${esc(err.url)}" target="_blank" rel="noopener">Diesen Abruf direkt im Browser öffnen</a>
+        – erscheint dort Text mit Zahlen, ist Open-Meteo erreichbar und etwas im Browser blockiert nur die Seite.</p>` : ''}
       ${nochmal ? '<button type="button" class="knopf">Erneut versuchen</button>' : ''}</div>`;
-    if (nochmal) element.querySelector('button').addEventListener('click', nochmal);
+    if (nochmal) element.querySelector('button.knopf').addEventListener('click', nochmal);
   }
 
   /**

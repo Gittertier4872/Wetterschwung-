@@ -113,12 +113,27 @@ WS.api = (() => {
       return gespeichert.daten;
     }
 
-    // 3. Wirklich abrufen
+    // 3. Wirklich abrufen – bei einem Netzwerkfehler einmal kurz warten und erneut versuchen
     let antwort;
-    try {
-      antwort = await fetch(url);
-    } catch (e) {
-      throw new Error('Keine Verbindung zu Open-Meteo. Bist du online?');
+    let letzterFehler = null;
+    for (let versuch = 1; versuch <= 2 && !antwort; versuch++) {
+      try {
+        antwort = await fetch(url);
+      } catch (e) {
+        letzterFehler = e;
+        if (versuch === 1) await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    if (!antwort) {
+      // Der Browser hat die Anfrage gar nicht erst abgeschickt bzw. keine Antwort bekommen.
+      // Häufige Ursachen: offline, Werbe-/Tracking-Blocker, Firmen-/Schulnetz, Firewall.
+      const fehler = new Error(
+        `Keine Verbindung zu Open-Meteo (${new URL(url).host}). ` +
+        'Mögliche Ursachen: offline, ein Werbe- oder Tracking-Blocker, ein Firmen- oder Schulnetz.'
+      );
+      fehler.technisch = `${letzterFehler?.name || 'Fehler'}: ${letzterFehler?.message || 'unbekannt'} · ${navigator.onLine ? 'Browser meldet: online' : 'Browser meldet: OFFLINE'}`;
+      fehler.url = url;
+      throw fehler;
     }
     zaehlen();
     const daten = await antwort.json().catch(() => ({}));
