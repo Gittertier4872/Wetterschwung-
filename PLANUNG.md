@@ -1,0 +1,117 @@
+# Wetterschwung – Planung
+
+Eine Wetter-App, die durch die Zeit reist: von 1940 über das Wetter von heute
+und die nächsten Wochen bis zu den Klimaprojektionen für 2050.
+Für Datenanalysten **und** ihre Kinder.
+
+Stand der Planung: 07.12.2026 (wird laufend ergänzt)
+
+---
+
+## 1. Grundentscheidungen
+
+| Thema | Entscheidung |
+|---|---|
+| Art der App | Web-App (HTML, CSS, JavaScript), läuft im Browser |
+| Code-Aufbau | Getrennte Dateien: `index.html`, `style.css`, `app.js` (später ggf. weitere JS-Module) |
+| Bibliotheken | Chart.js (Diagramme), Leaflet + OpenStreetMap (Karte), beide über CDN |
+| Ortswahl | Suchfeld (Geocoding-API) **und** Klick auf die Karte |
+| Startort | Zuletzt gewählter Ort (gespeichert im Browser, `localStorage`), beim ersten Start ein Standardort |
+| Seitenaufbau | Eine lange Seite zum Scrollen („Scrollytelling“) |
+| Vorgehen | Erst alle Bereiche grob anlegen, dann schrittweise verfeinern |
+| Versionierung | Git lokal + öffentliches GitHub-Repository **Wetterschwung**, online über GitHub Pages |
+
+## 2. Zwei Modi (Umschalter)
+
+**Profi-Modus** (für Datenanalysten): Diagramme, Perzentile, Rohwerte,
+Modellgewichte, frei wählbare Auswertungszeiträume.
+
+**Kinder-Modus** (6–9 Jahre): einfache Sprache, große Icons, kaum Zahlen.
+- **Alltags-Hinweise** aus den Daten, z. B.
+  - „Besser die Wäsche jetzt nicht mehr raushängen.“ (Regenwahrscheinlichkeit der nächsten Stunden)
+  - „Wenn es so heiß wird, muss das Freibad dichtmachen.“ (heiße Tage in den Klimaszenarien)
+- **Alltags-Vergleiche**: „so warm wie Badewasser“, „Wind wie beim Fahrradfahren bergab“
+- **Quiz & Schätzen**: „War es 1950 wärmer oder kälter als heute?“
+- **Wetterfrosch-Wette**: Welches Modell („Wetterfrosch“) hat diese Woche am besten geraten?
+
+Die Hinweise kommen aus einem **Regel-Generator** („wenn Bedingung X, dann Spruch Y“), der leicht erweiterbar ist.
+
+## 3. Abschnitte der Seite (Reihenfolge von oben nach unten)
+
+### 3.1 Kopf: Ort wählen
+Suchfeld mit Vorschlägen + Karte zum Anklicken. Umschalter Profi/Kind.
+
+### 3.2 Jetzt
+- Aktuell: Temperatur, gefühlte Temperatur, Wetterlage, Wind, Luftfeuchte
+- Stündlich: Verlauf der nächsten 24 Stunden
+- 7 Tage: Höchst-/Tiefstwerte, Regenwahrscheinlichkeit
+
+### 3.3 Szenarien (bis ca. 35 Tage) – Ensemble-API
+- **Multi-Modell-Topf**: alle Ensemble-Läufe mehrerer Modelle zusammen
+- **Gewichtung nach Trefferquote**: Modelle, die am gewählten Ort zuletzt genauer waren, zählen mehr (Gewichte im Profi-Modus sichtbar)
+- Variablen: Temperatur, Niederschlag, Wind & Böen, Bewölkung/Sonne
+- Darstellungen:
+  - Fächerdiagramm (Median + 50-%- und 80-%-Band)
+  - Spaghetti-Plot (alle Läufe als Linien)
+  - Wahrscheinlichkeiten („Regen am Samstag? 68 %“)
+  - Szenario-Karten (bestes / wahrscheinlichstes / schlechtestes Szenario)
+- Hinweis: Je weiter in der Zukunft, desto weniger Modelle sind im Topf (ICON-D2 nur 2 Tage, ECMWF/KI-Modelle 15 Tage, GFS 0.5° bis 35 Tage).
+
+### 3.4 Prognose-Genauigkeit – Previous-Runs-API
+- **Mehrere Auswertungszeiträume parallel**, frei festlegbar (z. B. „letzte 7 Tage“, „letzte 30 Tage“, „Sommer 2026“)
+- Modell-Rangliste (mittlerer Fehler pro Modell)
+- Fehler nach Vorlauf (1 bis 7 Tage vorher)
+- „Vorhergesagt vs. eingetreten“ (Linien für 1, 3 und 7 Tage Vorlauf)
+- Liefert die Gewichte für den Multi-Modell-Topf (3.3)
+
+### 3.5 Früher (1940 bis heute) – Historical-API
+- Gleicher Kalendertag in einem frei wählbaren Jahr
+- Vergleich mit dem Klima-Normalwert (1961–1990 und 1991–2020)
+- Langzeit-Trend (Jahresmittel, „Warming Stripes“)
+- Extremwerte am Ort seit 1940 (heißester, kältester, nassester Tag)
+
+### 3.6 Zukunft (bis 2050) – Climate-API
+- 7 Klimamodelle (CMIP6 HighResMIP) im Vergleich, Streuung = Unsicherheit
+- „Wovon hängt es ab?“: Erklärtexte zu Emissionen, Modellunterschieden und Zufall
+- Ehrlicher Hinweis: nur **ein** Emissions-Szenario (nahe RCP8.5, hohe Emissionen);
+  Klimamodelle zeigen Trends, keine Vorhersage für einen bestimmten Tag
+
+### 3.7 Fußzeile: Quellen
+- „Weather data by Open-Meteo.com“ mit Link, Lizenz CC BY 4.0 – zusätzlich neben jedem Datenbereich
+- CMIP6-Programm als Quelle der Klimaprojektionen
+- Kartendaten © OpenStreetMap-Mitwirkende
+
+## 4. Verwendete Open-Meteo-APIs (kein API-Schlüssel nötig)
+
+| API | Adresse | Wofür |
+|---|---|---|
+| Forecast | `https://api.open-meteo.com/v1/forecast` | Jetzt, Stündlich, 7 Tage |
+| Geocoding | `https://geocoding-api.open-meteo.com/v1/search` | Ortssuche |
+| Ensemble | `https://ensemble-api.open-meteo.com/v1/ensemble` | Szenarien |
+| Previous Runs | `https://previous-runs-api.open-meteo.com/v1/forecast` | Prognose-Genauigkeit |
+| Historical | `https://archive-api.open-meteo.com/v1/archive` | Früher (ab 1940, ca. 5 Tage Verzögerung) |
+| Climate | `https://climate-api.open-meteo.com/v1/climate` | Zukunft bis 2050 |
+
+**Ensemble-Modelle (Auswahl):**
+
+| Modell | Läufe | Reichweite |
+|---|---|---|
+| ICON-D2-EPS (DWD) | 20 | 2 Tage |
+| ICON-EU-EPS (DWD) | 40 | 5 Tage |
+| ECMWF IFS 0.25° | 51 | 15 Tage |
+| ECMWF AIFS 0.25° (KI) | 51 | 15 Tage |
+| Google WeatherNext 2 (KI) | 64 | 15 Tage |
+| GFS Ensemble 0.5° | 31 | 35 Tage |
+
+**Grenzen und Regeln:**
+- Kostenlos nur für nicht-kommerzielle Nutzung (keine Werbung, kein Abo)
+- Max. 600 Abrufe/Minute, 5.000/Stunde, 10.000/Tag
+- Previous-Runs-Daten für die meisten Modelle erst ab Januar 2024
+- Historische „echte“ Werte (ERA5) erst mit ca. 5 Tagen Verzögerung
+
+## 5. Offene Fragen
+
+- Welches Fehlermaß bestimmt die Trefferquote und die Gewichte?
+- Was gilt als „eingetreten“ (Vergleichswert) für die letzten 5 Tage?
+- Wie werden die frei wählbaren Auswertungszeiträume bedient?
+- Standardort beim ersten Start?

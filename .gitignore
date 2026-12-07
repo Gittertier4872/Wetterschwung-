@@ -1,0 +1,11 @@
+﻿# Geheime Zugangsdaten (falls je noetig) - nie hochladen!
+.env
+.env.*
+
+# Systemdateien
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
