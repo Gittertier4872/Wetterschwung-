@@ -623,27 +623,253 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 .spiel-titel { margin-top: 0; }
 
 /* ---- Wetter-Mixer ---- */
-.mixer { display: grid; gap: .75rem; }
-.himmel.klein { height: 120px; margin: 0; }
-.mixer-regler { display: grid; gap: .6rem; }
-.mixer-regler label { display: grid; gap: .15rem; font-weight: 600; }
-.mixer-regler label strong { color: var(--akzent); }
-.mixer-regler input[type="range"] { width: 100%; height: var(--tippflaeche); accent-color: var(--akzent); margin: 0; }
-.mixer-knoepfe, .lexikon-filter { display: flex; flex-wrap: wrap; gap: .4rem; }
-.mixer-knoepfe button, .lexikon-filter button, .tier-chip {
+.lexikon-filter { display: flex; flex-wrap: wrap; gap: .4rem; }
+.lexikon-filter button, .tier-chip {
   font: inherit; min-height: var(--tippflaeche); padding: .3rem .9rem; cursor: pointer;
   background: var(--flaeche); color: var(--text);
   border: 2px solid var(--linie); border-radius: 999px;
 }
-.mixer-knoepfe button[aria-pressed="true"], .lexikon-filter button[aria-pressed="true"] {
+.lexikon-filter button[aria-pressed="true"] {
   background: var(--akzent); border-color: var(--akzent); color: #fff;
 }
 .tier-chip { min-height: 38px; margin: 0 .3rem .3rem 0; font-size: .95rem; }
-.mixer-hinweis:empty { display: none; }
-.mixer-hinweis { background: var(--flaeche-leise); padding: .5rem .75rem; border-radius: var(--radius); margin: .75rem 0 0; }
-.mixer-ergebnis { display: grid; gap: .5rem; margin-top: .75rem; }
-.mixer-ergebnis h4 { margin: .25rem 0; }
-.mixer-ergebnis ul { margin: 0; padding-left: 1.2rem; }
+/* ---- Wetter-Küche (Mixer) ---- */
+.kueche-anleitung { margin: 0 0 .6rem; }
+
+/* Szene: Himmel als Hintergrund, Landschaft (SVG) unten darüber */
+.szene { position: relative; height: 190px; border-radius: var(--radius-gross); overflow: hidden; isolation: isolate; }
+.szene .szene-himmel { position: absolute; inset: 0; height: auto; margin: 0; border-radius: 0; }
+.szene .szene-himmel .boden { display: none; }
+.szene .landschaft { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 72%; z-index: 2; overflow: visible; }
+.szene-werte {
+  position: absolute; z-index: 3; left: .5rem; top: .5rem; margin: 0;
+  background: rgba(255, 255, 255, .85); border-radius: 999px; padding: .15rem .6rem; font-size: .85rem; font-weight: 700;
+}
+.szene-werte:empty { display: none; }
+@media (min-width: 480px) { .szene { height: 240px; } }
+@media (min-width: 700px) { .szene { height: 280px; } }
+
+/* Boden */
+.landschaft .huegel { transition: fill .6s; }
+.landschaft .huegel.hinten { fill: #93cc7f; }
+.landschaft .huegel.vorne  { fill: #7cbf6b; }
+.boden-nass .landschaft .huegel.hinten { fill: #7fae72; }
+.boden-nass .landschaft .huegel.vorne  { fill: #6aa35c; }
+.boden-schnee .landschaft .huegel.hinten { fill: #f2f6fa; }
+.boden-schnee .landschaft .huegel.vorne  { fill: #ffffff; }
+.boden-frost .landschaft .huegel.hinten { fill: #cfe0d6; }
+.boden-frost .landschaft .huegel.vorne  { fill: #dfeae4; }
+.boden-hitze .landschaft .huegel.hinten { fill: #d8c46c; }
+.boden-hitze .landschaft .huegel.vorne  { fill: #cdb55a; }
+
+/* Pfützen nur bei Regen (und nicht gefroren) */
+.landschaft .pfuetzen ellipse { fill: #6f94b5; opacity: 0; transition: opacity .6s; }
+.boden-nass .landschaft .pfuetzen ellipse { opacity: .8; }
+
+/* Teich: friert unter 0 °C zu, Wellen bei Regen */
+.landschaft .teich .wasser { fill: #5b9bd1; stroke: #4a86b9; stroke-width: 1; transition: fill .6s; }
+.landschaft .teich .glanz { fill: #fff; opacity: .35; }
+.szene.gefroren .teich .wasser { fill: #e4f2fb; stroke: #c3dcec; }
+.szene.gefroren .teich .glanz { opacity: .95; }
+.landschaft .wellen ellipse { fill: none; stroke: #e6f2fb; stroke-width: .8; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.szene.boden-nass:not(.gefroren) .wellen ellipse { animation: welle 1.4s ease-out infinite; }
+.landschaft .wellen ellipse:nth-child(2) { animation-delay: -.5s !important; }
+.landschaft .wellen ellipse:nth-child(3) { animation-delay: -1s !important; }
+@keyframes welle { from { opacity: .9; transform: scale(.3); } to { opacity: 0; transform: scale(2.2); } }
+
+/* Baum: schwankt im Wind, kahl bei Kälte, Schneehaube, Raureif-Glitzer */
+.landschaft .stamm { fill: #8a5a3b; }
+.landschaft .aeste { stroke: #7a4e33; stroke-width: 2.4; stroke-linecap: round; fill: none; }
+.landschaft .laub circle { fill: #4f9a4a; transition: fill .6s, opacity .6s; }
+.boden-hitze .landschaft .laub circle { fill: #8aa548; }
+.szene.kahl .landschaft .laub { opacity: 0; }
+.landschaft .laub { transition: opacity .6s; }
+.landschaft .krone {
+  transform-origin: 63px 64px;
+  animation: schwanken var(--schwank-dauer, 4s) ease-in-out infinite alternate;
+}
+@keyframes schwanken { from { transform: rotate(calc(var(--schwanken, 1deg) * -0.4)); } to { transform: rotate(var(--schwanken, 1deg)); } }
+.landschaft .schneehaube { fill: #fff; opacity: 0; transition: opacity .6s; }
+.boden-schnee .landschaft .schneehaube { opacity: 1; }
+.landschaft .raureif-glitzer circle { fill: #fff; opacity: 0; }
+.art-raureif .landschaft .aeste { stroke: #e8f1f6; }
+.art-raureif .landschaft .raureif-glitzer circle { animation: glitzern 1.6s ease-in-out infinite alternate; }
+.art-raureif .landschaft .raureif-glitzer circle:nth-child(2n) { animation-delay: -.8s; }
+@keyframes glitzern { from { opacity: .2; } to { opacity: 1; } }
+
+/* Haus: Schnee auf dem Dach, Rauch bei Kälte (zieht mit dem Wind), Fenster */
+.landschaft .wand { fill: #f1e3c8; }
+.landschaft .dach { fill: #b5523b; }
+.landschaft .schornstein { fill: #8f4433; }
+.landschaft .tuer { fill: #7a4e33; }
+.landschaft .fenster { fill: #bfe3f7; stroke: #fff; stroke-width: 1.2; }
+.landschaft .fenster.besetzt { fill: #ffe9a8; }
+.landschaft .schneedach { fill: #fff; opacity: 0; transition: opacity .6s; }
+.boden-schnee .landschaft .schneedach, .boden-frost .landschaft .schneedach { opacity: 1; }
+.landschaft .rauch circle { fill: #e7e7ea; opacity: 0; }
+.szene.rauch .landschaft .rauch circle { animation: rauchen 3.2s ease-out infinite; }
+.landschaft .rauch circle:nth-child(2) { animation-delay: -1.1s !important; }
+.landschaft .rauch circle:nth-child(3) { animation-delay: -2.2s !important; }
+.szene.wind-2 .landschaft .rauch circle, .szene.wind-3 .landschaft .rauch circle { --rx: 46px; }
+@keyframes rauchen {
+  from { opacity: .9; transform: translate(0, 0) scale(.6); }
+  to   { opacity: 0; transform: translate(var(--rx, 10px), -30px) scale(1.8); }
+}
+.landschaft .rauch circle { transform-box: fill-box; transform-origin: center; }
+
+/* Blumen: offen bei Sonne und Wärme, sonst zu; im Schnee weg */
+.landschaft .blumen line { stroke: #4f8f45; stroke-width: 1.4; }
+.landschaft .bluete { fill: var(--f); transform-box: fill-box; transform-origin: center bottom; transform: scale(.45); transition: transform .5s, opacity .5s; }
+.szene.blueht .landschaft .bluete { transform: scale(1.25); }
+.boden-schnee .landschaft .blumen, .boden-frost .landschaft .blumen { opacity: 0; }
+.landschaft .blumen { transition: opacity .5s; }
+
+/* Schneemann erscheint bei Schnee */
+.landschaft .schneemann circle { fill: #fff; stroke: #d6e2ec; stroke-width: 1; }
+.landschaft .schneemann .hut { fill: #2d2f3a; }
+.landschaft .schneemann .schal { fill: #d2453a; }
+.landschaft .schneemann { opacity: 0; transform: translateY(14px) scale(.6); transform-box: fill-box; transform-origin: center bottom; transition: opacity .6s, transform .6s; }
+.szene.schneemann-an .landschaft .schneemann { opacity: 1; transform: none; }
+
+/* Tiere: hüpfen herein; wer sich versteckt, schaut aus dem Fenster */
+.landschaft .tier { cursor: pointer; outline: none; }
+.landschaft .tier text { font-size: 17px; transform-box: fill-box; transform-origin: center bottom; }
+.landschaft .tier.freut text { animation: reinhuepfen .5s ease-out both, huepfen 2.4s ease-in-out .5s infinite; }
+.landschaft .tier.freut:nth-child(2n) text { animation-delay: 0s, 1.2s; }
+.landschaft .tier.versteckt text { font-size: 8px; }
+.landschaft .tier:focus-visible text { filter: drop-shadow(0 0 2px #1f4e79) drop-shadow(0 0 2px #1f4e79); }
+@keyframes reinhuepfen { from { opacity: 0; transform: translateY(-14px) scale(.5); } }
+@keyframes huepfen { 0%, 80%, 100% { transform: none; } 88% { transform: translateY(-5px); } }
+
+/* Drachen bei leichtem Wind ohne Regen */
+.szene .drachen {
+  position: absolute; z-index: 2; top: 14%; left: 64%; font-size: 1.8rem; opacity: 0;
+  transition: opacity .6s; animation: drachen 3s ease-in-out infinite alternate;
+}
+.szene.drachen-an .drachen { opacity: 1; }
+@keyframes drachen { from { transform: translate(0, 0) rotate(-8deg); } to { transform: translate(14px, -8px) rotate(10deg); } }
+
+/* Hitze flimmert */
+.szene .flimmern { position: absolute; inset: 40% 0 0; z-index: 3; pointer-events: none; opacity: 0; }
+.szene.art-hitzewelle .flimmern {
+  opacity: 1; background: repeating-linear-gradient(0deg, rgba(255, 220, 140, .0) 0 6px, rgba(255, 220, 140, .18) 6px 9px);
+  animation: flimmern 1.2s ease-in-out infinite alternate;
+}
+@keyframes flimmern { to { transform: translateY(-3px) scaleY(1.04); opacity: .6; } }
+
+/* Himmel-Extras */
+.szene .regenbogen {
+  position: absolute; left: 6%; bottom: 36%; width: 340px; height: 170px; border-radius: 170px 170px 0 0;
+  background: radial-gradient(circle at 50% 100%, transparent 54%, #9b7be0 55% 58%, #4f9bd9 58% 61%, #5cc36f 61% 64%, #ffd23f 64% 67%, #ff9a3c 67% 70%, #e8505b 70% 73%, transparent 74%);
+  opacity: .7; animation: auftauchen 1.2s ease-out;
+}
+@keyframes auftauchen { from { opacity: 0; } }
+.himmel .hagelkorn {
+  position: absolute; top: -10px; width: 5px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #d7e6f2;
+  animation: fallen linear infinite;
+}
+.szene.wind-2 .himmel .wolke { animation-duration: 22s !important; }
+.szene.wind-3 .himmel .wolke { animation-duration: 9s !important; }
+.himmel .flocke.quer { animation-name: quer; }
+@keyframes quer { to { transform: translate(260px, 120px); } }
+.szene.wind-3 .himmel .tropfen { animation-name: schraeg; }
+@keyframes schraeg { to { transform: translate(60px, 210px); } }
+
+/* Küche: Zutaten + Kessel */
+.kueche { display: grid; gap: .75rem; margin-top: .75rem; grid-template-columns: 1fr; align-items: center; }
+@media (min-width: 560px) { .kueche { grid-template-columns: 1.1fr 1fr; } }
+.zutaten { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.zutat { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: .15rem .3rem; align-items: center; }
+.zutat-knopf {
+  grid-row: 1 / 3; font: inherit; font-weight: 700; cursor: grab; touch-action: none; user-select: none;
+  display: flex; flex-direction: column; align-items: center; gap: .1rem; min-height: 78px; padding: .4rem;
+  background: color-mix(in srgb, var(--zf) 22%, var(--flaeche)); color: var(--text);
+  border: 2px solid color-mix(in srgb, var(--zf) 70%, #000 0%); border-radius: var(--radius-gross);
+  transition: transform .15s;
+}
+.zutat-knopf:active { transform: scale(.95); cursor: grabbing; }
+.zutat-knopf.am-limit { opacity: .6; }
+.zutat-emoji { font-size: 1.9rem; line-height: 1; }
+.zutat-menge { display: flex; flex-direction: column; gap: 3px; }
+.zutat-menge i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--zf); }
+.zutat-menge i.voll { background: var(--zf); }
+.zutat-weg {
+  font: inherit; font-weight: 700; width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); padding: 0;
+}
+.zutat-weg:disabled { opacity: .3; cursor: default; }
+.zutat.wackeln { animation: wackeln .35s; }
+@keyframes wackeln { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+.kessel-bereich { display: grid; justify-items: center; gap: .4rem; }
+.kessel { position: relative; width: min(240px, 80%); --bruehe: #5b4a6b; }
+.kessel svg { display: block; width: 100%; overflow: visible; }
+.kessel .topf { fill: #33303d; }
+.kessel .fuss { stroke: #33303d; stroke-width: 7; stroke-linecap: round; }
+.kessel .bruehe { fill: var(--bruehe); transition: fill .5s; }
+.kessel .rand { fill: none; stroke: #48445a; stroke-width: 6; }
+.kessel.ziel .rand { stroke: var(--akzent); }
+.kessel.platsch svg { animation: platsch .35s ease-out; }
+@keyframes platsch { 40% { transform: scale(1.06, .94); } }
+.kessel-inhalt { text-align: center; font-size: .9rem; min-height: 1.3em; margin-top: .2rem; }
+.kessel .blasen { position: absolute; left: 18%; right: 18%; top: 22%; height: 30px; pointer-events: none; }
+.kessel .blasen i {
+  position: absolute; bottom: 0; width: 9px; height: 9px; border-radius: 50%;
+  background: color-mix(in srgb, var(--bruehe) 60%, #fff); opacity: 0;
+}
+.kessel .blasen i:nth-child(1) { left: 8%; }  .kessel .blasen i:nth-child(2) { left: 22%; animation-delay: -.4s; }
+.kessel .blasen i:nth-child(3) { left: 38%; animation-delay: -.9s; } .kessel .blasen i:nth-child(4) { left: 52%; animation-delay: -1.3s; }
+.kessel .blasen i:nth-child(5) { left: 66%; animation-delay: -.2s; } .kessel .blasen i:nth-child(6) { left: 80%; animation-delay: -1.1s; }
+.kessel .blasen i:nth-child(7) { left: 92%; animation-delay: -.7s; }
+.kessel[data-menge="1"] .blasen i:nth-child(-n+2),
+.kessel[data-menge="2"] .blasen i:nth-child(-n+4),
+.kessel[data-menge="3"] .blasen i:nth-child(-n+6),
+.kessel[data-menge="4"] .blasen i { animation: blubbern 1.6s ease-in infinite; }
+@keyframes blubbern { 0% { opacity: 0; transform: translateY(6px) scale(.4); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateY(-22px) scale(1.2); } }
+.kessel .dampf { position: absolute; left: 50%; top: 0; font-size: 2.4rem; opacity: 0; pointer-events: none; transform: translate(-50%, 0); }
+.kessel .dampf.los { animation: dampf 1.4s ease-out; }
+@keyframes dampf { 0% { opacity: 0; transform: translate(-50%, 20px) scale(.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -70px) scale(1.5); } }
+.kessel-knoepfe { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: center; }
+.leise-knopf {
+  font: inherit; cursor: pointer; min-height: 40px; padding: .3rem .8rem;
+  background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); border-radius: 999px;
+}
+.leise-knopf[aria-pressed="true"] { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.flug-emoji { position: fixed; left: 0; top: 0; z-index: 1000; font-size: 1.8rem; pointer-events: none; margin: -.9rem 0 0 -.9rem; }
+
+/* Ergebnis, Auftrag, Album, Koffer */
+.kueche-ergebnis { display: flex; gap: .75rem; align-items: center; margin-top: .9rem; padding: .7rem .9rem; background: var(--flaeche-leise); border-radius: var(--radius-gross); }
+.kueche-ergebnis h4 { margin: 0 0 .2rem; font-size: 1.15rem; }
+.kueche-ergebnis p { margin: 0; }
+.ergebnis-emoji { font-size: 2.8rem; line-height: 1; }
+.neu-marke { display: inline-block; margin-left: .3rem; padding: .05rem .5rem; border-radius: 999px; background: #ffd23f; color: #3b2f00; font-size: .8rem; vertical-align: middle; }
+.auftrag { position: relative; margin-top: .75rem; padding: .7rem .9rem; border: 2px dashed var(--akzent); border-radius: var(--radius-gross); }
+.auftrag h4 { margin: 0 0 .2rem; }
+.auftrag-text { margin: 0 0 .4rem; font-size: 1.05rem; }
+.auftrag-fuss { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem; }
+.sterne-zahl { letter-spacing: 1px; }
+.auftrag.geschafft { border-style: solid; background: #fff6d6; animation: platsch .4s; }
+.konfetti { position: absolute; top: 40%; width: 8px; height: 12px; border-radius: 2px; pointer-events: none; animation: konfetti 1.3s ease-out forwards; }
+@keyframes konfetti { to { transform: translate(var(--x), var(--y)) rotate(var(--d)); opacity: 0; } }
+.album { margin-top: .75rem; }
+.album summary { cursor: pointer; font-weight: 700; min-height: 40px; display: flex; align-items: center; }
+.album-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .4rem; margin-top: .4rem; }
+.album-feld {
+  font: inherit; font-size: .8rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: .1rem;
+  padding: .4rem .2rem; background: var(--flaeche); color: var(--text-leise); border: 2px dashed var(--linie); border-radius: var(--radius);
+}
+.album-feld span { font-size: 1.5rem; }
+.album-feld.entdeckt { color: var(--text); border-style: solid; border-color: var(--akzent); font-weight: 600; }
+.album-tipp:empty { display: none; }
+.album-tipp { margin: .5rem 0 0; padding: .4rem .7rem; background: var(--flaeche-leise); border-radius: var(--radius); }
+.kueche-koffer h4 { margin: .9rem 0 .25rem; }
+.kueche-koffer ul { margin: 0; padding-left: 1.2rem; }
+
+/* Weggescrollt: Landschaft anhalten. Weniger Bewegung gewünscht: alles still */
+.szene:has(.himmel.pausiert) .landschaft *, .szene:has(.himmel.pausiert) .drachen, .szene:has(.himmel.pausiert) .flimmern { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .szene *, .kessel *, .kessel, .auftrag { animation: none !important; transition: none !important; }
+}
 
 /* ---- Tier-Lexikon ---- */
 .lexikon-raster {

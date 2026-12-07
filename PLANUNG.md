@@ -263,3 +263,14 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - **Technik:** Farbbild nur für den sichtbaren Ausschnitt in Bildschirmauflösung (max. 640 px), Interpolation Catmull-Rom in zwei Schritten, Linien geglättet über das Gefälle. Strömung: bis 1.600 Teilchen in eigener Kartenebene, Farbe = dunklerer Ton der Fläche, pausiert unsichtbar; bei „Bewegung reduzieren“ stehende Linien. Ca. 15 ms pro Zeitschieber-Schritt.
 - **Werte:** beim Antippen (an genau dieser Stelle, weich interpoliert) und in der Stufen-Legende (nur Stufen, die gerade vorkommen).
 - **Schalter:** Flächen, Windlinien, 3D (Säulen bleiben, ohne Zahlen).
+
+## 16. Wetter-Küche statt Wetter-Mixer (Kinder, Dez. 2026)
+
+**Wunsch:** Der Mixer war langweilig (zwei Regler, drei Knöpfe). Gewählt: alle vier Ideen.
+
+- **Zauberkessel:** Zutaten Sonne, Wasser, Kälte, Wind (je 0–3) antippen oder hineinziehen. Regeln nach echter Wetterkunde ergeben 17 Wetter-Arten (z. B. Sonne + Wasser = Regenbogen, Kälte + Wasser = Schnee, Sonne + viel Wasser + Wind = Gewitter), jeweils mit kindgerechter Erklärung.
+- **Lebendige Landschaft (SVG):** Baum schwankt im Wind und wird bei Kälte kahl, Teich friert zu, Pfützen und Wellen bei Regen, Rauch aus dem Schornstein, Blumen öffnen sich bei Sonne, Schneemann, Drachen, Regenbogen, Hagel, Hitzeflimmern. Tiere, die sich freuen, hüpfen herum; die sich verstecken, schauen aus dem Fenster. Antippen öffnet das Tier-Lexikon.
+- **12 Aufträge mit Sternen + Sammelalbum** (im Browser gespeichert, keine persönlichen Daten). Alle Wetter-Arten und Aufträge sind erreichbar (alle 256 Mischungen geprüft).
+- **Geräusche:** Regen, Wind, Donner, Hagel, Vögel, Blubbern, Jubel – mit Web Audio im Browser erzeugt, keine Dateien. Standard: aus; stumm, wenn weggescrollt.
+- **Barrierearm:** alles auch per Tastatur; bei „Bewegung reduzieren“ keine Animationen.
+- Code: `js/wetterkueche.js`
