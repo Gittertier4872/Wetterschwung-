@@ -6,7 +6,7 @@
         groesse – typische Größe
         alter   – wie alt es werden kann (ungefähr)
         trick   – Wie kommt das Tier mit dem Wetter zurecht?
-   2. Zehn weitere Tiere für "Perfekt für …" (gleiches Muster wie tiere.js)
+   2. Weitere Tiere für "Perfekt für …" (gleiches Muster wie tiere.js)
 
    Muss NACH tiere.js geladen werden.
    ========================================================================== */
@@ -34,10 +34,15 @@ WS.tierSteckbriefe = {
     groesse: '7 bis 10 cm', alter: 'bis etwa 10 Jahre',
     trick: 'Ein Frosch trinkt nicht mit dem Mund – er nimmt Wasser über die Haut auf.',
   },
-  Eidechse: {
-    wohnt: 'sonnige Wiesen, Steine und Mauern', frisst: 'Insekten und Spinnen',
-    groesse: 'bis etwa 24 cm mit Schwanz', alter: 'bis etwa 12 Jahre',
-    trick: 'Ihr Körper ist so warm wie die Umgebung. Erst nach einem Sonnenbad ist sie richtig flink.',
+  Feuersalamander: {
+    wohnt: 'feuchte Laubwälder mit kleinen Bächen', frisst: 'Schnecken, Würmer und Insekten',
+    groesse: 'bis etwa 20 cm', alter: 'über 20 Jahre',
+    trick: 'Er atmet auch über seine Haut. Darum ist er vor allem bei Regen und nachts unterwegs.',
+  },
+  Spinne: {
+    wohnt: 'Gärten, Hecken und Hausecken', frisst: 'Fliegen und Mücken',
+    groesse: 'Kreuzspinne: bis etwa 2 cm', alter: 'meist ein Jahr',
+    trick: 'Ihr Faden ist dünner als ein Haar, aber sehr reißfest. Daran kann sie sich abseilen.',
   },
   Biene: {
     wohnt: 'im Bienenstock', frisst: 'Nektar und Blütenstaub',
@@ -138,7 +143,7 @@ WS.tierSteckbriefe = {
   },
 };
 
-// ---- zehn neue Tiere für "Perfekt für …" ----
+// ---- weitere Tiere für "Perfekt für …" ----
 WS.tiere.push(
   {
     name: 'Eichhörnchen', emoji: '🐿️', stimmung: 'freut',
@@ -202,6 +207,13 @@ WS.tiere.push(
     satz: 'Mild, trocken und windstill – heute Abend gehen die Fledermäuse auf Mückenjagd.',
     infos: ['Fledermäuse „sehen“ mit den Ohren: Sie rufen und hören das Echo.', 'Tagsüber schlafen sie kopfüber.'],
     mehr: ['Eine kleine Fledermaus kann in einer Nacht Hunderte Mücken fangen.'],
+  },
+  {
+    name: 'Spinne', emoji: '🕷️', stimmung: 'freut',
+    wenn: { regen: false, temp: [6, 22], wind: [0, 25] },
+    satz: 'Ruhiges, mildes Wetter: Jetzt baut die Spinne ihr Netz – bei Tau glitzert es wie eine Perlenkette.',
+    infos: ['Spinnen haben acht Beine – Insekten nur sechs.', 'Im Netz fängt sie Fliegen und Mücken.'],
+    mehr: ['Spinnen sind keine Insekten. Sie gehören zu den Spinnentieren, wie Zecken.'],
   },
   {
     name: 'Kuh', emoji: '🐄', stimmung: 'versteckt',

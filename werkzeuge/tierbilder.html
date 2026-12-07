@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tierfiguren – Vorschau</title>
+<link rel="stylesheet" href="../css/tiere.css?v=8">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #f6f3ea; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: #555; font-size: 14px; }
+  .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .karte { background: #fff; border-radius: 14px; padding: 10px; box-shadow: 0 1px 3px #0002; text-align: center; }
+  .karte .tf { width: 120px; height: 120px; }
+  .karte .alt { font-size: 22px; opacity: .55; margin-right: 6px; }
+  .karte b { font-size: 14px; }
+  .karte small { display: block; color: #777; font-size: 12px; margin-top: 2px; }
+  .wiese { margin-top: 18px; background: linear-gradient(#bfe3ff 0 62%, #8fcf6a 62%); border-radius: 14px; }
+  .wiese svg { display: block; width: 100%; height: auto; }
+  .knoepfe { margin: 10px 0; }
+  button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Tierfiguren – Vorschau</h1>
+<p>Links klein das bisherige Emoji, groß die neue bewegte Figur. Grundlage: Fluent Emoji (MIT-Lizenz).</p>
+<div class="knoepfe"><button id="halt">⏸ Anhalten</button></div>
+<div class="raster" id="raster"></div>
+<div class="wiese"><svg id="wiese" viewBox="0 0 600 150"></svg></div>
+
+<script src="../js/daten/tiere.js?v=31"></script>
+<script src="../js/daten/tier-steckbriefe.js?v=31"></script>
+<script src="../js/tierbilder.js?v=6"></script>
+<script>
+  const WAS = {
+    Schnecke: 'kriecht, zieht sich ins Haus zurück', Regenwurm: 'kriecht, Ringe und Gürtel', Ente: 'watschelt auf Beinen, nickt',
+    Frosch: 'atmet, fängt eine Fliege, quakt, springt', Feuersalamander: 'läuft, schaut sich um, dreht in der Kurve', Spinne: 'seilt sich ab, baumelt, klettert hoch', Eidechse: 'flitzt mit S-Bewegung, sonnt sich, dreht um', Biene: 'schlanker, Flügel sirren',
+    Schmetterling: 'Flügelschlag mit Gleiten', Igel: 'trippelt, schnuppert, Stacheln', Pinguin: 'watschelt',
+    'Eisbär': 'läuft, setzt sich, winkt', 'Braunbär': 'läuft, stellt sich auf, schnuppert', 'Möwe': 'gleitet, Flügelschlag, Beine angelegt',
+    Rotkehlchen: 'hüpft, pickt, flattert kurz', Katze: 'schleicht', Hund: 'läuft, setzt sich, wedelt', Kamel: 'geht, legt sich hin, schläft',
+    'Eichhörnchen': 'fängt die Nuss, hüpft vor Freude, futtert', Schneehase: 'hoppelt', 'Marienkäfer': 'krabbelt, klappt Flügel auf',
+    'Schildkröte': 'Schritt für Schritt, Kopf einziehen', Ameise: 'sechs Beine, zwei Fühler, dreht sich über vorn um', Seehund: 'schaukelt, klatscht',
+    Fledermaus: 'Flügelschlag', Kuh: 'reißt Gras ab und kaut',
+  };
+  const emoji = {};
+  for (const t of WS.tiere) emoji[t.name] = t.emoji;
+  const raster = document.getElementById('raster');
+  raster.innerHTML = WS.tierbilder.namen.map((n) => `
+    <div class="karte">${WS.tierbilder.svg(n)}<div><span class="alt">${emoji[n] || ''}</span><b>${n}</b></div><small>${WAS[n] || ''}</small></div>`).join('');
+  // kleine Landschaft: so groß wie später in der Wetter-Küche
+  const namen = WS.tierbilder.namen;
+  document.getElementById('wiese').innerHTML = namen.map((n, i) => {
+    const x = 12 + (i % 12) * 48, flieg = ['Biene', 'Schmetterling', 'Möwe', 'Fledermaus'].includes(n);
+    const y = (i < 12 ? 66 : 120) - (flieg ? 40 : 0);
+    return WS.tierbilder.svg(n, { x, y: y - 30, breite: 30 });
+  }).join('');
+  let an = true;
+  document.getElementById('halt').onclick = (e) => {
+    an = !an;
+    document.querySelectorAll('.tf').forEach((s) => s.classList.toggle('ruhig', !an));
+    e.target.textContent = an ? '⏸ Anhalten' : '▶ Weiter';
+  };
+</script>
+</body>
+</html>

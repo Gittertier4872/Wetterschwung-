@@ -285,3 +285,16 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - **Größere Karte:** drei Ausschnitte im Querformat, jeder wird erst beim Antippen geladen: 200 km (13 × 10 = 130 Punkte), 250 km (15 × 11 = 165), 350 km (17 × 13 = 221). Das Raster enthält immer 7 Tage zurück und 7 voraus (kostet nicht mehr als nur die Vorhersage). Karte höher (Handy 400 px, sonst bis 680 px).
 - **Schärfer:** beim Schieben eine schnelle Vorschau, nach kurzer Ruhe neu in voller Bildschirmauflösung (auch Retina).
 - **Satellit:** Hintergrund umschaltbar: Karte (OSM, grau) · Satellit (Sentinel-2 cloudless von EOX, CC BY-NC-SA, nur nicht kommerziell) · Satellit mit Wolken (NASA GIBS, VIIRS NOAA-20, Tagesbild des gewählten Tages, für die Zukunft das neueste Bild). Auf dem dunklen Satellitenbild werden die Windlinien hell gezeichnet.
+
+## 18. Bewegte Tierfiguren statt Emojis (Kinder, Dez. 2026)
+- Grundlage: Fluent Emoji (flat) von Microsoft, MIT-Lizenz (`bilder/tiere/vorlagen/`, Lizenztext liegt daneben, Hinweis in der Fußzeile).
+- Die Vorlagen werden in Teile zerlegt (Beine, Flügel, Kopf …) und ergänzt: Entenbeine, sechs Ameisenbeine, Vogelflügel, Bärenkörper.
+  Neu gezeichnet im gleichen flachen Stil: Frosch (seitlich), Feuersalamander, Regenwurm, Hund, Möwe, Spinne.
+- Erzeugt werden `js/tierbilder.js` (Figuren) und `css/tiere.css` (Bewegungen) mit `python werkzeuge/tierbilder_bauen.py .`
+  – Änderungen nur dort vornehmen, nicht in den erzeugten Dateien. Vorschau: `werkzeuge/tierbilder.html`.
+- Jedes Tier hat einen eigenen Ablauf: Kuh rupft Gras und kaut, Kamel legt sich schlafen, Hund setzt sich und wedelt,
+  Eichhörnchen fängt eine Nuss, Braunbär richtet sich auf, Eisbär winkt, Frosch fängt eine Fliege, Spinne seilt sich ab,
+  Möwe fliegt quer durch die Landschaft und lässt ab und zu einen Klecks fallen.
+- Umdrehen wirkt räumlich statt flach: Ameise über eine Vorderansicht, Salamander läuft (von oben) eine Kurve.
+- Eidechse → Feuersalamander (freut sich bei Regen, 5–20 °C); neu: Spinne (trocken, 6–22 °C, wenig Wind).
+- Lexikon: Figuren stehen still, nur das gezeigte/ausgewählte Tier bewegt sich. „Weniger Bewegung“ im System schaltet alles ab.

@@ -84,7 +84,7 @@ WS.spielplatz = (() => {
           const e = eintraegeVon(n)[0];
           const heute = w && eintraegeVon(n).some((t) => K().passt(t, w));
           return `<button type="button" class="lexikon-tier${n === tier ? ' gewaehlt' : ''}" data-name="${n}" aria-pressed="${n === tier}">
-            <span class="emoji" aria-hidden="true">${e.emoji}</span><span>${n}</span>${heute ? '<span class="heute-stern" title="Passt zum Wetter heute">⭐</span>' : ''}
+            ${K().tierBild(e, 'emoji', n === 'Spinne' ? 3 : 0)}<span>${n}</span>${heute ? '<span class="heute-stern" title="Passt zum Wetter heute">⭐</span>' : ''}
           </button>`;
         }).join('')
       : '<p class="leise">Heute passt kein Tier aus dem Lexikon besonders gut.</p>';
@@ -107,7 +107,7 @@ WS.spielplatz = (() => {
 
   // "die Biene", "der Igel", "das Eichhörnchen" – einfache Zuordnung
   const ARTIKEL = {
-    der: ['Regenwurm', 'Frosch', 'Schmetterling', 'Igel', 'Pinguin', 'Eisbär', 'Hund', 'Schneehase', 'Marienkäfer', 'Braunbär', 'Seehund'],
+    der: ['Regenwurm', 'Frosch', 'Feuersalamander', 'Schmetterling', 'Igel', 'Pinguin', 'Eisbär', 'Hund', 'Schneehase', 'Marienkäfer', 'Braunbär', 'Seehund'],
     das: ['Eichhörnchen', 'Kamel', 'Rotkehlchen'],
   };
   function artikel(name) {

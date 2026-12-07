@@ -66,14 +66,14 @@ WS.tiere = [
     mehr: ['Im Winter verstecken sich Frösche im Schlamm oder unter Laub und bewegen sich kaum.'],
   },
   {
-    name: 'Eidechse', emoji: '🦎', stimmung: 'freut',
-    wenn: { sonne: true, temp: [16, 32] },
-    satz: 'Eidechsen tanken in der Sonne Wärme – sonst werden sie ganz langsam.',
+    name: 'Feuersalamander', emoji: '🦎', stimmung: 'freut',
+    wenn: { regen: true, temp: [5, 20] },
+    satz: 'Bei Regen kommt der Feuersalamander aus seinem Versteck – Feuchtigkeit liebt er.',
     infos: [
-      'Eidechsen können sich nicht selbst warm halten.',
-      'Darum liegen sie morgens auf warmen Steinen und sonnen sich.',
+      'Seine Haut muss immer feucht bleiben.',
+      'Die gelben Flecken warnen andere Tiere: Vorsicht, ich bin giftig!',
     ],
-    mehr: ['Tiere, deren Körper so warm ist wie die Umgebung, nennt man wechselwarm.'],
+    mehr: ['Feuersalamander sind Amphibien wie Frösche – keine Eidechsen.'],
   },
   {
     name: 'Biene', emoji: '🐝', stimmung: 'freut',

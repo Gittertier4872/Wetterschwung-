@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tierteile – Werkzeug</title>
+<style>
+  body { font: 13px system-ui, sans-serif; padding: 1rem; }
+  .tier { display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; border-bottom: 1px solid #ccc; padding: .5rem 0; }
+  .tier > svg { width: 140px; height: 140px; background: #f4f4f4; }
+  .teil { text-align: center; }
+  .teil svg { width: 56px; height: 56px; background: #fafafa; border: 1px solid #ddd; }
+  h3 { width: 100%; margin: 0; }
+</style>
+</head>
+<body>
+<h1>Einzelteile der Fluent-Emoji-Tiere</h1>
+<div id="liste"></div>
+<script>
+  const namen = ['snail','worm','duck','frog','lizard','honeybee','butterfly','hedgehog','penguin','polar_bear','bird','cat','dog','two_hump_camel','chipmunk','rabbit','lady_beetle','turtle','ant','bear','seal','bat','cow'];
+  (async () => {
+    let html = '';
+    for (const n of namen) {
+      const text = await (await fetch(`../bilder/tiere/vorlagen/${n}.svg`)).text();
+      const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+      const teile = [...doc.documentElement.children];
+      html += `<div class="tier"><h3>${n} (${teile.length} Teile)</h3>${text}` +
+        teile.map((t, i) => `<div class="teil"><svg viewBox="0 0 32 32">${t.outerHTML}</svg><br>${i}</div>`).join('') + '</div>';
+    }
+    document.getElementById('liste').innerHTML = html;
+  })();
+</script>
+</body>
+</html>

@@ -129,7 +129,7 @@ WS.wetterkueche = (() => {
     { id: 'frosch', text: 'Der Frosch 🐸 möchte im Regen hüpfen – aber bitte nicht zu kalt.', pruef: (s, t) => hatTier(t, 'Frosch') },
     { id: 'schneemann', text: 'Bau einen Schneemann! ⛄ Dafür brauchst du Schnee.', pruef: (s) => s.schnee && s.art !== 'schneeregen' },
     { id: 'teich', text: 'Der Teich soll zufrieren, damit man Schlittschuh laufen kann. ⛸️', pruef: (s) => s.temp < 0 },
-    { id: 'eidechse', text: 'Die Eidechse 🦎 will sich in der Sonne aufwärmen.', pruef: (s, t) => hatTier(t, 'Eidechse') },
+    { id: 'salamander', text: 'Der Feuersalamander 🦎 möchte im Regen spazieren gehen.', pruef: (s, t) => hatTier(t, 'Feuersalamander') },
     { id: 'nebel', text: 'Mach Nebel – so dicht wie Milch! 🥛', pruef: (s) => s.art === 'nebel' },
     { id: 'gewitter', text: 'Lass es blitzen und donnern! ⚡', pruef: (s) => s.art === 'gewitter' },
     { id: 'pinguin', text: 'Mach Wetter, bei dem der Pinguin 🐧 jubelt.', pruef: (s, t) => hatTier(t, 'Pinguin') },
@@ -472,13 +472,31 @@ WS.wetterkueche = (() => {
       // Tiere: wer sich freut, steht in der Landschaft; wer sich versteckt, schaut aus dem Haus
       const tierKnopf = (t, x, y, klasse) => `
         <g class="tier ${klasse}" role="button" tabindex="0" data-name="${esc(t.name)}" aria-label="${esc(t.name)} – mehr erfahren">
-          <text x="${x}" y="${y}" text-anchor="middle">${t.emoji}</text>
+          ${tierFigur(t, x, y, klasse === 'versteckt' ? 9 : 22)}
         </g>`;
       const freut = einmal(tiere.freut).slice(0, PLAETZE.length);
       svg.querySelector('.tiere-freut').innerHTML = freut.map((t, i) => tierKnopf(t, PLAETZE[i][0], PLAETZE[i][1], 'freut')).join('');
       const versteckt = einmal(tiere.versteckt).slice(0, 3);
       svg.querySelector('.tiere-versteckt').innerHTML = versteckt.map((t, i) => tierKnopf(t, 194 + i * 6, 84 - (i % 2) * 2, 'versteckt')).join('');
       svg.querySelector('.fenster').classList.toggle('besetzt', versteckt.length > 0);
+    }
+
+    /* Bewegte Figur aus js/tierbilder.js; x/y = Fußpunkt, g = Größe.
+       Flieger sind oben am Himmel, die Möwe fliegt quer durchs Bild,
+       die Spinne hängt an ihrem Faden von oben herab. */
+    const FLUG = { Biene: 'flug-schwirren', Schmetterling: 'flug-gaukeln', Fledermaus: 'flug-zickzack', 'Möwe': 'flug-quer' };
+    function tierFigur(t, x, y, g) {
+      if (!WS.tierbilder || !WS.tierbilder.hat(t.name)) return `<text x="${x}" y="${y}" text-anchor="middle">${t.emoji}</text>`;
+      if (g < 15) return `<g class="tier-figur">${WS.tierbilder.svg(t.name, { x: x - g / 2, y: y - g, breite: g })}</g>`;
+      if (t.name === 'Spinne') return `<g class="tier-figur">${WS.tierbilder.svg(t.name, { x: x - g / 2, y: 2, breite: g })}</g>`;
+      const flug = FLUG[t.name];
+      if (flug === 'flug-quer') {
+        const v = -Math.random() * 16;
+        return `<g class="${flug}" style="animation-delay:${v.toFixed(2)}s"><g class="tier-figur">${WS.tierbilder.svg(t.name, { x: 200 - g / 2, y: 22, breite: g, v })}</g></g>`;
+      }
+      const hoehe = flug ? 46 : 0;
+      const figur = `<g class="tier-figur">${WS.tierbilder.svg(t.name, { x: x - g / 2, y: y - hoehe - g * 0.94, breite: g })}</g>`;
+      return flug ? `<g class="${flug}" style="animation-delay:${(-Math.random() * 8).toFixed(2)}s">${figur}</g>` : figur;
     }
 
     const einmal = (liste) => liste.filter((t, i) => liste.findIndex((x) => x.name === t.name) === i);

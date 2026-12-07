@@ -44,13 +44,19 @@ WS.kinder = (() => {
     };
   }
 
+  /** Bewegte Tierfigur (js/tierbilder.js) – oder das Emoji, falls es keine Figur gibt */
+  function tierBild(tier, klasse, start) {
+    if (WS.tierbilder && WS.tierbilder.hat(tier.name)) return WS.tierbilder.svg(tier.name, { klasse, start });
+    return `<span class="${klasse}" aria-hidden="true">${tier.emoji}</span>`;
+  }
+
   /** HTML für eine Tierkarte in drei Stufen: Satz → Infos → "Mehr Infos" */
   function tierKarte(tier) {
     const titel = tier.stimmung === 'freut' ? `Perfekt für: ${tier.name}` : `${tier.name} versteckt sich`;
     return `
       <article class="tier-karte tier-${tier.stimmung}">
         <div class="tier-kopf">
-          <span class="tier-emoji" aria-hidden="true">${tier.emoji}</span>
+          ${tierBild(tier, 'tier-emoji')}
           <h4>${titel}</h4>
         </div>
         <p class="tier-satz">${tier.satz}</p>
@@ -148,5 +154,5 @@ WS.kinder = (() => {
     return dinge;
   }
 
-  return { wetterlage, passt, passendeTiere, tierKarte, lieblingswetter, tierQuiz, quizAnzeigen, koffer };
+  return { wetterlage, passt, passendeTiere, tierKarte, tierBild, lieblingswetter, tierQuiz, quizAnzeigen, koffer };
 })();
