@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f6">
+  <title>Orte vergleichen – Wetterschwung</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="modus-profi">
+
+  <header class="kopf">
+    <div class="kopf-innen">
+      <a class="logo" href="index.html">🌦️ <span>Wetterschwung</span></a>
+      <p class="kopf-ort">Orte vergleichen</p>
+      <div class="modus-schalter" role="group" aria-label="Ansicht wählen">
+        <button type="button" data-modus-knopf="profi">Profi</button>
+        <button type="button" data-modus-knopf="kind">Kind</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="vergleich-layout">
+    <!-- ===== Linke Spalte (auf dem Handy oben): Orte & Einstellungen ===== -->
+    <section class="abschnitt">
+      <h2><span class="nur-profi">Orte</span><span class="nur-kind">Welche Orte sollen gegeneinander antreten?</span></h2>
+      <div class="suche">
+        <label for="suche" class="unsichtbar">Ort hinzufügen</label>
+        <input id="suche" type="search" placeholder="➕ Ort hinzufügen, z. B. Hamburg" autocomplete="off">
+        <ul id="treffer" class="treffer"></ul>
+      </div>
+      <p class="hinweis-klein">Oder auf die Karte tippen. Namen kannst du direkt in der Liste ändern (z. B. „Oma in München“).</p>
+      <ul id="orte-liste" class="orte-liste"></ul>
+
+      <div class="nur-profi">
+        <div class="auswahl-zeile">
+          <label>Kennzahl
+            <select id="kennzahl"></select>
+          </label>
+          <label>Unterschied zu …
+            <select id="bezug">
+              <option value="keiner">– absolute Werte –</option>
+              <option value="ort">einem Bezugsort</option>
+              <option value="mittel">dem Mittel aller Orte</option>
+              <option value="paar">paarweise: A minus B</option>
+              <option value="klima">dem eigenen Klima (Normal 1991–2020)</option>
+            </select>
+          </label>
+          <label id="bezug-ort-feld" hidden>Bezugsort / Ort A
+            <select id="bezug-ort"></select>
+          </label>
+          <label id="bezug-b-feld" hidden>Ort B
+            <select id="bezug-b"></select>
+          </label>
+        </div>
+        <button id="laden" type="button" class="knopf">Vergleichen</button>
+        <p id="status" class="hinweis-klein" aria-live="polite"></p>
+      </div>
+      <div class="nur-kind">
+        <button id="laden-kind" type="button" class="knopf">🏆 Wetter-Duell starten!</button>
+      </div>
+    </section>
+
+    <!-- ===== Rechte Spalte: Karte & Ergebnisse ===== -->
+    <section class="abschnitt">
+      <div id="karte" class="karte gross" aria-label="Karte mit allen Orten"></div>
+      <div id="legende" class="legende nur-profi"></div>
+      <p id="paar-ergebnis" class="kind-satz nur-profi"></p>
+
+      <div class="nur-kind">
+        <div id="duell" class="duell-raster"></div>
+        <h3>🧳 Koffer packen</h3>
+        <div class="auswahl-zeile">
+          <label>Wir fahren nach …
+            <select id="koffer-ziel"></select>
+          </label>
+        </div>
+        <div id="koffer" class="karte-box"></div>
+      </div>
+      <p class="quelle">Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Klimadaten: CMIP6 · Karte © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende</p>
+    </section>
+  </main>
+
+  <footer class="fuss">
+    <p><a href="index.html">← Zurück zur Hauptseite</a></p>
+    <p id="abrufzaehler" class="hinweis-klein"></p>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/statistik.js"></script>
+  <script src="js/orte.js"></script>
+  <script src="js/daten.js"></script>
+  <script src="js/daten/wettercodes.js"></script>
+  <script src="js/daten/tiere.js"></script>
+  <script src="js/daten/hinweise.js"></script>
+  <script src="js/kinder.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/vergleich.js"></script>
+</body>
+</html>

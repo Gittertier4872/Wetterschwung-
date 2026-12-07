@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <!-- Wichtig für Handys: Seite in Gerätebreite anzeigen statt verkleinert -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f6">
+  <title>Wetterschwung – Wetter von 1940 bis 2050</title>
+
+  <!-- Karte: Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="modus-profi">
+
+  <!-- ===== Kopfzeile (bleibt beim Scrollen oben) ===== -->
+  <header class="kopf">
+    <div class="kopf-innen">
+      <a class="logo" href="#ort">🌦️ <span>Wetterschwung</span></a>
+      <p class="kopf-ort" id="ort-name" aria-live="polite">…</p>
+      <div class="modus-schalter" role="group" aria-label="Ansicht wählen">
+        <button type="button" data-modus-knopf="profi">Profi</button>
+        <button type="button" data-modus-knopf="kind">Kind</button>
+      </div>
+    </div>
+    <!-- Sprungmarken: auf dem Handy seitlich wischbar -->
+    <nav class="sprungmarken" aria-label="Abschnitte">
+      <a href="#jetzt">Jetzt</a>
+      <a href="#szenarien">Szenarien</a>
+      <a href="#genauigkeit">Genauigkeit</a>
+      <a href="#frueher">Früher</a>
+      <a href="#zukunft">2050</a>
+      <a href="vergleich.html" target="_blank" rel="noopener">Orte vergleichen ↗</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ===== Ort wählen ===== -->
+    <section id="ort" class="abschnitt">
+      <h2 class="nur-kind">Wo willst du das Wetter wissen?</h2>
+      <div class="suche">
+        <label for="suche" class="unsichtbar">Ort suchen</label>
+        <input id="suche" type="search" placeholder="🔍 Ort suchen, z. B. Köln" autocomplete="off">
+        <ul id="treffer" class="treffer"></ul>
+      </div>
+      <div id="karte" class="karte" aria-label="Karte: tippe auf einen Ort"></div>
+      <p class="hinweis-klein">Tipp: Du kannst auch auf die Karte tippen, um einen beliebigen Punkt zu wählen.</p>
+    </section>
+
+    <!-- ===== 1. JETZT ===== -->
+    <section id="jetzt" class="abschnitt">
+      <h2><span class="nur-profi">Jetzt &amp; die nächsten 7 Tage</span><span class="nur-kind">Wie ist das Wetter?</span></h2>
+      <div id="jetzt-aktuell" class="karte-box"></div>
+
+      <div id="jetzt-kind" class="nur-kind">
+        <div id="kind-hinweise" class="karte-box"></div>
+        <div id="kind-tiere" class="tiere-raster"></div>
+        <div id="kind-quiz-tier" class="karte-box quiz"></div>
+      </div>
+
+      <h3>Die nächsten 24 Stunden</h3>
+      <div class="diagramm-box"><canvas id="diagramm-stunden" aria-label="Temperatur und Regenwahrscheinlichkeit der nächsten 24 Stunden"></canvas></div>
+
+      <h3>7 Tage</h3>
+      <ol id="tage" class="tage"></ol>
+      <p class="quelle">Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</p>
+    </section>
+
+    <!-- ===== 2. SZENARIEN ===== -->
+    <section id="szenarien" class="abschnitt">
+      <h2><span class="nur-profi">Szenarien: bis zu 35 Tage</span><span class="nur-kind">Was könnte passieren?</span></h2>
+      <p class="einleitung nur-profi">
+        Wettermodelle rechnen nicht einmal, sondern viele Male mit leicht veränderten Startwerten.
+        Hier liegen <strong>alle Läufe von 7 Modellen in einem Topf</strong>. Je breiter der Fächer, desto unsicherer die Zukunft.
+      </p>
+      <p class="einleitung nur-kind">Die Wetter-Computer rechnen ganz oft. Wenn fast alle das Gleiche sagen, sind sie sich sicher!</p>
+
+      <div class="nur-profi">
+        <div class="segmente" id="szen-variable" role="group" aria-label="Wetterwert wählen"></div>
+        <label class="schalter-zeile"><input type="checkbox" id="szen-spaghetti"> Spaghetti-Plot (alle Läufe einzeln)</label>
+      </div>
+      <div id="szen-inhalt"></div>
+      <p class="quelle">Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Modelle: DWD, ECMWF, Google, NOAA, ECCC</p>
+    </section>
+
+    <!-- ===== 3. PROGNOSE-GENAUIGKEIT ===== -->
+    <section id="genauigkeit" class="abschnitt">
+      <h2><span class="nur-profi">Wie gut waren die Vorhersagen?</span><span class="nur-kind">Die Wetterfrosch-Wette 🐸</span></h2>
+      <p class="einleitung nur-profi">
+        Vergleich der früheren Vorhersagen (1 bis 7 Tage vorher) mit dem, was eingetreten ist.
+        Fehlermaß: <abbr title="Wurzel aus dem mittleren quadrierten Fehler">RMSE</abbr> der Temperatur.
+        Der ausgewählte Zeitraum (●) bestimmt die Gewichte im Szenario-Topf.
+      </p>
+      <p class="einleitung nur-kind">Welcher Wetter-Computer hat am besten geraten?</p>
+
+      <div class="nur-profi">
+        <h3>Zeiträume</h3>
+        <div class="vorlagen" id="zr-vorlagen"></div>
+        <div class="zeitstrahl" id="zr-strahl" title="Mit der Maus oder dem Finger einen Zeitraum aufziehen"></div>
+        <p class="hinweis-klein">Auf dem Zeitstrahl ziehen, um einen eigenen Zeitraum anzulegen (Daten ab Januar 2024).</p>
+        <ul id="zr-liste" class="zr-liste"></ul>
+        <form id="zr-form" class="zr-form">
+          <input name="name" placeholder="Name, z. B. Sommer" required>
+          <input name="start" type="date" min="2024-01-01" required aria-label="Start">
+          <input name="ende" type="date" min="2024-01-01" required aria-label="Ende">
+          <button class="knopf" type="submit">+ Zeitraum</button>
+        </form>
+      </div>
+      <div id="gen-inhalt"></div>
+      <p class="quelle">Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · Referenz: ERA5 (Copernicus/ECMWF)</p>
+    </section>
+
+    <!-- ===== 4. FRÜHER ===== -->
+    <section id="frueher" class="abschnitt">
+      <h2><span class="nur-profi">Früher: 1940 bis heute</span><span class="nur-kind">Wie war das Wetter früher?</span></h2>
+      <div id="frueher-inhalt"></div>
+      <p class="quelle">Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · ERA5-Reanalyse (Copernicus/ECMWF)</p>
+    </section>
+
+    <!-- ===== 5. ZUKUNFT 2050 ===== -->
+    <section id="zukunft" class="abschnitt">
+      <h2><span class="nur-profi">Zukunft: Klimaprojektionen bis 2050</span><span class="nur-kind">Wie wird es, wenn du groß bist?</span></h2>
+      <div id="zukunft-inhalt"></div>
+      <p class="quelle">Klimadaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · CMIP6 HighResMIP (World Climate Research Programme)</p>
+    </section>
+  </main>
+
+  <footer class="fuss">
+    <p>
+      <strong>Quellen:</strong> Wetterdaten von <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>,
+      Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>.
+      Daten wurden für die Anzeige verarbeitet (Mittelwerte, Perzentile, Fehlermaße).
+      Klimaprojektionen: CMIP6-Programm. Karte © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende.
+    </p>
+    <p id="abrufzaehler" class="hinweis-klein"></p>
+  </footer>
+
+  <!-- Bibliotheken -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Gemeinsame Module (auch von vergleich.html genutzt) -->
+  <script src="js/api.js"></script>
+  <script src="js/statistik.js"></script>
+  <script src="js/orte.js"></script>
+  <script src="js/daten.js"></script>
+  <script src="js/daten/wettercodes.js"></script>
+  <script src="js/daten/tiere.js"></script>
+  <script src="js/daten/hinweise.js"></script>
+  <script src="js/kinder.js"></script>
+  <script src="js/ui.js"></script>
+
+  <!-- Nur für diese Seite -->
+  <script src="js/app.js"></script>
+</body>
+</html>

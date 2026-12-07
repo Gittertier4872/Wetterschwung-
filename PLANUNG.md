@@ -20,6 +20,28 @@ Stand der Planung: 07.12.2026 (wird laufend ergänzt)
 | Seitenaufbau | Eine lange Seite zum Scrollen („Scrollytelling“) |
 | Vorgehen | Erst alle Bereiche grob anlegen, dann schrittweise verfeinern |
 | Versionierung | Git lokal + öffentliches GitHub-Repository **Wetterschwung**, online über GitHub Pages |
+| Geräte | **Mobile First & responsive:** Grundlayout fürs Handy, ab 600 px Tablet-, ab 1000 px Desktop-Layout; Tippflächen mind. 44 px; Tabellen seitlich wischbar; Diagramme passen sich der Breite an |
+| Design Profi | **Ruhig & editorial:** Papierweiß, eine Akzentfarbe (Tintenblau), Serifen-Überschriften, feine Linien statt Kästen, nummerierte Kapitel |
+| Design Kind | **Eigene Farbwelt:** Creme, Orange, Türkis, runde Formen, größere Schrift (nur CSS-Variablen werden getauscht) |
+| Symbole | Keine Gesichts-Emojis; Wetter- und Tiersymbole bleiben |
+| Laden | Abschnitte laden erst beim Hinscrollen; alle Antworten werden zwischengespeichert (IndexedDB) |
+
+### Dateistruktur
+
+```
+index.html          Hauptseite (lange Seite)
+vergleich.html      Standortvergleich
+css/style.css       Aussehen (beide Seiten, beide Modi)
+js/api.js           Abrufe + Zwischenspeicher          ┐
+js/statistik.js     Mittelwert, Quantile, RMSE, Trend  │
+js/orte.js          Suche, Startort, Karte             │ gemeinsam
+js/daten.js         Datenschicht: holen + aufbereiten  │
+js/ui.js            Modus, Diagramme, Formatierung     │
+js/kinder.js        Tiere, Hinweise, Quiz, Koffer      ┘
+js/daten/*.js       Wettercodes, Tiere, Hinweis-Regeln (reine Daten, leicht erweiterbar)
+js/app.js           nur Hauptseite
+js/vergleich.js     nur Vergleichsseite
+```
 
 ## 2. Zwei Modi (Umschalter)
 
@@ -153,6 +175,21 @@ lassen sich nebeneinanderlegen.
 Beim allerersten Start fragt die App einmal nach dem Standort.
 Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählte Ort.
 
-## 8. Offene Fragen
+## 8. Erkenntnisse aus dem Gerüst (07.12.2026)
 
-- (werden in den nächsten Fragerunden ergänzt)
+- **Abruf-Zählung:** Open-Meteo zählt große Abrufe mehrfach (> 2 Wochen oder > 10 Variablen;
+  ein Ensemble-Abruf zählt laut Doku schon als 4). Ein Test mit allen Ensemble-Modellen +
+  allen Klimamodellen hat das Minutenlimit sofort ausgeschöpft → Laden beim Hinscrollen + Zwischenspeicher.
+- **Modellnamen in Antworten** weichen von den Abfrage-Namen ab (z. B. `gfs05` → `ncep_gefs05`).
+- **Google WeatherNext 2** hat keine Daten in der Previous-Runs-API → bekommt das mittlere Gewicht.
+- **ICON-D2 und ICON-EU** werden beide über `icon_seamless` bewertet (gleiches Gewicht).
+- Erste Messung Berlin (letzte 14 Tage): KI-Modell **ECMWF AIFS** hatte den kleinsten Fehler (RMSE 1,3 °C).
+
+## 9. Offene Punkte zum Verfeinern
+
+- ICON-Familie zählt im Topf zurzeit doppelt (zwei Modelle, eine Bewertung) – aufteilen?
+- Genauigkeit nur für Temperatur – auch für Niederschlag/Wind?
+- Kartenklick zeigt nur Koordinaten (Open-Meteo hat keine Rückwärtssuche)
+- Mehr Tiere für „normales“ Wetter (bei bewölktem, kühlem Wetter passt oft nur der Igel)
+- Diagramm-Legende der Klimamodelle ist auf dem Handy groß
+- GitHub-Repository anlegen und GitHub Pages einrichten
