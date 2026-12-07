@@ -78,37 +78,37 @@ WS.orte = (() => {
   }
 
   /**
-   * Startort ermitteln:
+   * Startort ermitteln – antwortet SOFORT, wartet nie auf den Browser:
    * - zuletzt gewählter Ort, falls vorhanden
-   * - sonst einmalig nach dem Standort fragen (außer der Datenschutz-Schalter ist an)
-   * - bei Ablehnung: Berlin
+   * - sonst Berlin; beim ersten Besuch wird nebenher nach dem Standort gefragt
+   *   (außer der Datenschutz-Schalter ist an). Wird er erlaubt, ruft die App
+   *   beiStandort(ort) auf und wechselt dorthin.
+   * Wichtig: Früher hat die App auf die Antwort gewartet. Wurde die Browser-Frage
+   * übersehen, lud die Seite nie Wetterdaten.
    */
-  async function startort() {
+  function startort(beiStandort) {
     const gespeichert = localStorage.getItem(SPEICHER_SCHLUESSEL);
     if (gespeichert) {
       try {
         return JSON.parse(gespeichert);
       } catch (e) {
-        /* kaputter Eintrag → weiter unten neu bestimmen */
+        /* kaputter Eintrag → neu bestimmen */
       }
     }
-    if (standortAus()) {
-      speichern(STANDARD);
-      return STANDARD;
-    }
-    const position = await new Promise((resolve) => {
-      if (!navigator.geolocation) return resolve(null);
+    speichern(STANDARD);
+    if (!standortAus() && navigator.geolocation && beiStandort) {
       navigator.geolocation.getCurrentPosition(
-        (p) => resolve(p.coords),
-        () => resolve(null),
-        { timeout: 8000 }
+        (p) => {
+          if (standortAus()) return; // inzwischen abgeschaltet
+          const ort = { ...kartenpunkt(p.coords.latitude, p.coords.longitude), name: 'Mein Standort', vomGeraet: true };
+          speichern(ort);
+          beiStandort(ort);
+        },
+        () => { /* abgelehnt → bleibt Berlin */ },
+        { timeout: 10000 }
       );
-    });
-    const ort = position
-      ? { ...kartenpunkt(position.latitude, position.longitude), name: 'Mein Standort', vomGeraet: true }
-      : STANDARD;
-    speichern(ort);
-    return ort;
+    }
+    return STANDARD;
   }
 
   /** Beschriftung, z. B. "Köln, Nordrhein-Westfalen, Deutschland" */

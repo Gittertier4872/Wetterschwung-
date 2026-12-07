@@ -33,7 +33,8 @@
     ui.modusVerbinden();
     ui.zaehlerVerbinden($('#abrufzaehler'));
 
-    ort = await WS.orte.startort();
+    // sofort mit gespeichertem Ort oder Berlin starten; erlaubter Standort kommt später dazu
+    ort = WS.orte.startort((standort) => ortWaehlen(standort, true));
     karte = WS.orte.karte('karte', ort, 8);
     markierung = L.marker([ort.lat, ort.lon]).addTo(karte);
     karte.on('click', (e) => ortWaehlen(WS.orte.kartenpunkt(e.latlng.lat, e.latlng.lng), false));

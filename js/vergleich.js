@@ -291,7 +291,7 @@
 
     // Beim ersten Besuch: den Ort der Hauptseite als ersten Ort übernehmen.
     // Wichtig: erst die Karte bauen, dann Orte hinzufügen (die Punkte brauchen die Karte).
-    const ersterOrt = orte()[0] || (await WS.orte.startort());
+    const ersterOrt = orte()[0] || WS.orte.startort();
     karte = WS.orte.karte('karte', ersterOrt, 5);
     ebene = L.layerGroup().addTo(karte);
     if (!orte().length) ortHinzufuegen(ersterOrt);
