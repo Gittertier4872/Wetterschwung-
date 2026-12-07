@@ -43,10 +43,44 @@ WS.orte = (() => {
     localStorage.setItem(SPEICHER_SCHLUESSEL, JSON.stringify(ort));
   }
 
+  // ---- Datenschutz-Schalter: "Standort nie verwenden" ---------------------
+  const DATENSCHUTZ_SCHLUESSEL = 'ws-standort-aus';
+
+  function standortAus() {
+    return localStorage.getItem(DATENSCHUTZ_SCHLUESSEL) === '1';
+  }
+
+  /**
+   * Schaltet die Standort-Nutzung dauerhaft aus (oder wieder ein).
+   * Beim Ausschalten wird ein vom Gerät ermittelter Standort gelöscht.
+   * @returns {object|null} neuer Ort, falls der gespeicherte ersetzt wurde
+   */
+  function standortAusSetzen(aus) {
+    if (!aus) {
+      localStorage.removeItem(DATENSCHUTZ_SCHLUESSEL);
+      return null;
+    }
+    localStorage.setItem(DATENSCHUTZ_SCHLUESSEL, '1');
+    // auch aus der Orte-Liste der Vergleichsseite entfernen
+    try {
+      const liste = JSON.parse(localStorage.getItem('ws-vergleich-orte')) || [];
+      localStorage.setItem('ws-vergleich-orte', JSON.stringify(liste.filter((o) => !o.vomGeraet)));
+    } catch (e) { /* egal */ }
+    let gespeichert = null;
+    try {
+      gespeichert = JSON.parse(localStorage.getItem(SPEICHER_SCHLUESSEL));
+    } catch (e) { /* egal */ }
+    if (gespeichert && gespeichert.vomGeraet) {
+      speichern(STANDARD);
+      return STANDARD;
+    }
+    return null;
+  }
+
   /**
    * Startort ermitteln:
    * - zuletzt gewählter Ort, falls vorhanden
-   * - sonst einmalig nach dem Standort fragen
+   * - sonst einmalig nach dem Standort fragen (außer der Datenschutz-Schalter ist an)
    * - bei Ablehnung: Berlin
    */
   async function startort() {
@@ -58,6 +92,10 @@ WS.orte = (() => {
         /* kaputter Eintrag → weiter unten neu bestimmen */
       }
     }
+    if (standortAus()) {
+      speichern(STANDARD);
+      return STANDARD;
+    }
     const position = await new Promise((resolve) => {
       if (!navigator.geolocation) return resolve(null);
       navigator.geolocation.getCurrentPosition(
@@ -67,7 +105,7 @@ WS.orte = (() => {
       );
     });
     const ort = position
-      ? { ...kartenpunkt(position.latitude, position.longitude), name: 'Mein Standort' }
+      ? { ...kartenpunkt(position.latitude, position.longitude), name: 'Mein Standort', vomGeraet: true }
       : STANDARD;
     speichern(ort);
     return ort;
@@ -121,5 +159,8 @@ WS.orte = (() => {
     return k;
   }
 
-  return { suchen, kartenpunkt, speichern, startort, beschriftung, sucheVerbinden, karte, STANDARD };
+  return {
+    suchen, kartenpunkt, speichern, startort, beschriftung, sucheVerbinden, karte, STANDARD,
+    standortAus, standortAusSetzen,
+  };
 })();

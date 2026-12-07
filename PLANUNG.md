@@ -175,6 +175,11 @@ lassen sich nebeneinanderlegen.
 Beim allerersten Start fragt die App einmal nach dem Standort.
 Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählte Ort.
 
+**Datenschutz-Schalter „Standort nie verwenden“** (bei der Ortswahl, Profi-Ansicht):
+- dauerhaft im Browser gespeichert; ist er an, fragt die App nie nach dem Standort
+- beim Einschalten wird ein vom Gerät ermittelter Standort gelöscht (Hauptseite und Vergleichsliste) und durch Berlin ersetzt
+- Orte lassen sich dann nur über Suche oder Kartenklick wählen
+
 ## 8. Erkenntnisse aus dem Gerüst (07.12.2026)
 
 - **Abruf-Zählung:** Open-Meteo zählt große Abrufe mehrfach (> 2 Wochen oder > 10 Variablen;

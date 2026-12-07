@@ -39,6 +39,14 @@
     karte.on('click', (e) => ortWaehlen(WS.orte.kartenpunkt(e.latlng.lat, e.latlng.lng), false));
     WS.orte.sucheVerbinden($('#suche'), $('#treffer'), (o) => ortWaehlen(o, true));
 
+    // Datenschutz-Schalter: Standort nie verwenden
+    const schalter = $('#standort-aus');
+    schalter.checked = WS.orte.standortAus();
+    schalter.addEventListener('change', () => {
+      const ersatz = WS.orte.standortAusSetzen(schalter.checked);
+      if (ersatz) ortWaehlen(ersatz, true); // gespeicherten Gerätestandort durch Berlin ersetzen
+    });
+
     szenarioBedienungBauen();
     zeitraumBedienungBauen();
     // Kinder-Inhalte hängen vom Modus ab → beim Umschalten neu zeichnen
