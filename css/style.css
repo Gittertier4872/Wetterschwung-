@@ -431,3 +431,270 @@ select {
   .vergleich-layout { display: grid; grid-template-columns: 360px 1fr; gap: 2rem; align-items: start; }
   .vergleich-layout .abschnitt { border-top: 0; }
 }
+
+/* ==========================================================================
+   WETTER ALS BILD
+   Leistung: Animationen nutzen nur transform und opacity – die kann der
+   Browser auf der Grafikkarte berechnen, ohne die Seite neu zu layouten.
+   ========================================================================== */
+
+/* ---- Kinder: Seite färbt sich nach dem Wetter (nur Variablen) ---- */
+body.modus-kind.wetter-sonne    { --papier: #fff6dc; --flaeche-leise: #ffeab8; --linie: #f6d98f; }
+body.modus-kind.wetter-wolkig   { --papier: #f6f4ee; --flaeche-leise: #eae6dc; --linie: #ddd5c4; }
+body.modus-kind.wetter-bedeckt  { --papier: #eef0f2; --flaeche-leise: #e1e5ea; --linie: #cfd6de; }
+body.modus-kind.wetter-nebel    { --papier: #f0f1f0; --flaeche-leise: #e4e6e4; --linie: #d3d7d3; }
+body.modus-kind.wetter-regen    { --papier: #e9f1f7; --flaeche-leise: #d8e7f2; --linie: #bcd3e4; --akzent: #1f6fa8; --kopf: #1f6fa8; }
+body.modus-kind.wetter-gewitter { --papier: #e8e7ef; --flaeche-leise: #d9d7e6; --linie: #c2bfd6; --akzent: #5b4b9a; --kopf: #5b4b9a; }
+body.modus-kind.wetter-schnee   { --papier: #f3f8fc; --flaeche-leise: #e2eef8; --linie: #c8dced; --akzent: #2f7fb8; --kopf: #2f7fb8; }
+body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
+
+/* ---- Kinder: animierter Himmel ---- */
+.himmel {
+  position: relative; overflow: hidden;
+  height: 170px; margin: 0 0 1rem;
+  border-radius: var(--radius-gross);
+  background: linear-gradient(#6ec3f4, #bfe6ff);
+  contain: strict; /* Änderungen im Himmel lösen keine Neuberechnung der Seite aus */
+}
+.himmel:empty { display: none; }
+.himmel--wolkig   { background: linear-gradient(#86b9dc, #d3e8f5); }
+.himmel--bedeckt  { background: linear-gradient(#9aa7b4, #d0d6dd); }
+.himmel--nebel    { background: linear-gradient(#b9c0c4, #e3e6e7); }
+.himmel--regen    { background: linear-gradient(#5f7387, #a9b8c6); }
+.himmel--gewitter { background: linear-gradient(#3b3f5c, #7a7f9c); }
+.himmel--schnee   { background: linear-gradient(#a9bfd3, #e6eef5); }
+.himmel.nacht     { background: linear-gradient(#0f1a3a, #2b3a67); }
+.himmel.nacht.himmel--regen, .himmel.nacht.himmel--gewitter,
+.himmel.nacht.himmel--bedeckt, .himmel.nacht.himmel--schnee { background: linear-gradient(#1c2335, #3e4860); }
+
+/* Sonne mit Strahlenkranz: der Kranz pulsiert über transform/opacity */
+.himmel .sonne {
+  position: absolute; top: 22px; right: 12%; width: 60px; height: 60px; border-radius: 50%;
+  background: radial-gradient(circle, #fff3a6 0 40%, #ffd23f 60%, #ffb627 100%);
+}
+.himmel .sonne::before {
+  content: ""; position: absolute; inset: -22px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 214, 79, .45) 40%, rgba(255, 214, 79, 0) 70%);
+  animation: leuchten 4s ease-in-out infinite;
+}
+.himmel .mond {
+  position: absolute; top: 20px; right: 14%; width: 52px; height: 52px; border-radius: 50%;
+  box-shadow: inset -14px -4px 0 0 #f4ecc2; /* Sichel aus einem Schatten */
+}
+.himmel .sterne i {
+  position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff;
+  animation: funkeln 3s ease-in-out infinite;
+}
+
+/* Wolke aus drei runden Teilen; --g = Größe */
+.himmel .wolke {
+  position: absolute; left: -30%;
+  width: calc(110px * var(--g, 1)); height: calc(34px * var(--g, 1));
+  background: #fff; border-radius: 40px; opacity: .95;
+  animation: ziehen 60s linear infinite;
+}
+.himmel .wolke::before, .himmel .wolke::after {
+  content: ""; position: absolute; background: inherit; border-radius: 50%;
+}
+.himmel .wolke::before { width: 45%; height: 140%; left: 14%; top: -70%; }
+.himmel .wolke::after  { width: 38%; height: 120%; left: 48%; top: -50%; }
+.himmel .wolke.dunkel  { background: #dde3ea; }
+.himmel--gewitter .wolke.dunkel { background: #a9adc0; }
+.himmel.nacht .wolke   { background: #8f98ad; opacity: .8; }
+
+.himmel .teilchen { position: absolute; inset: 0; }
+.himmel .tropfen {
+  position: absolute; top: -20px; width: 2px; height: 14px; border-radius: 2px;
+  background: linear-gradient(transparent, #e8f3ff);
+  animation: fallen linear infinite;
+}
+.himmel .flocke {
+  position: absolute; top: -10px; width: 7px; height: 7px; border-radius: 50%;
+  background: #fff;
+  animation: rieseln linear infinite;
+}
+.himmel .blitz {
+  position: absolute; inset: 0; background: #fff; opacity: 0;
+  animation: blitzen 7s infinite;
+}
+.himmel .nebel-band {
+  position: absolute; left: -20%; right: -20%; height: 34px; top: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent);
+  border-radius: 30px; animation: wabern 12s ease-in-out infinite alternate;
+}
+.himmel .nebel-band.b2 { top: 70%; animation-duration: 16s; animation-direction: alternate-reverse; }
+.himmel .boden {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 18px;
+  background: #7cbf6b; border-top: 3px solid #69ad58;
+}
+.himmel.nacht .boden { background: #34503a; border-color: #2c4431; }
+.himmel .boden.verschneit { background: #fdfdfd; border-color: #e3ecf3; }
+
+/* Nicht sichtbar (weggescrollt oder anderer Tab)? Dann Animationen anhalten → spart Akku */
+.himmel.pausiert *, .himmel.pausiert *::before, .messer.pausiert * { animation-play-state: paused !important; }
+
+@keyframes ziehen  { to { transform: translateX(160vw); } }
+@keyframes fallen  { to { transform: translate(-12px, 210px); } }
+@keyframes rieseln {
+  0%   { transform: translate(0, 0); }
+  50%  { transform: translate(12px, 95px); }
+  100% { transform: translate(-6px, 190px); }
+}
+@keyframes leuchten { 50% { transform: scale(1.15); opacity: .7; } }
+@keyframes funkeln  { 50% { opacity: .2; } }
+@keyframes blitzen  { 0%, 93%, 96%, 100% { opacity: 0; } 94%, 97% { opacity: .75; } }
+@keyframes wabern   { to { transform: translateX(12%); } }
+@keyframes drehen   { to { transform: rotate(360deg); } }
+
+/* ---- Kinder: Messgeräte ---- */
+.messer {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem;
+  margin: 0 0 1rem; text-align: center;
+}
+.messer:empty { display: none; }
+.messgeraet {
+  margin: 0; padding: .75rem .25rem; background: var(--flaeche);
+  border-radius: var(--radius-gross); border: 2px solid var(--linie);
+}
+.messgeraet svg { height: 110px; width: auto; max-width: 100%; display: block; margin: 0 auto .35rem; overflow: visible; }
+.messgeraet figcaption { font-size: .85rem; line-height: 1.3; color: var(--text-leise); }
+.messgeraet figcaption strong { font-size: 1.15rem; color: var(--text); }
+.windrad .fluegel { transform-box: view-box; transform-origin: 50px 50px; animation: drehen 2s linear infinite; }
+.regenglas .welle { animation: wabern 3s ease-in-out infinite alternate; }
+
+/* ---- Profi: Zeitschieber ---- */
+.zeitschieber {
+  position: sticky; top: var(--kopf-hoehe, 58px); z-index: 500; /* bleibt unter der Kopfzeile sichtbar */
+  background: var(--papier); border-bottom: 1px solid var(--linie);
+  padding: .5rem 0 1.4rem; margin: 0 0 1rem;
+}
+.zs-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; min-height: 1.8rem; }
+.zs-kopf .leise { font-size: .85rem; }
+.zs-regler { display: grid; grid-template-columns: var(--tippflaeche) 1fr var(--tippflaeche); align-items: center; gap: .25rem; }
+.zs-pfeil {
+  height: var(--tippflaeche); font-size: 1.4rem; line-height: 1; cursor: pointer;
+  background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--radius); color: var(--text);
+}
+.zs-spur { position: relative; }
+.zs-spur input[type="range"] { width: 100%; height: var(--tippflaeche); accent-color: var(--akzent); margin: 0; cursor: pointer; display: block; }
+.zs-tage { position: absolute; left: 0; right: 0; top: 38px; height: 1rem; pointer-events: none; }
+.zs-tage span {
+  position: absolute; font-size: .72rem; line-height: 1; color: var(--text-leise);
+  border-left: 1px solid var(--linie); padding-left: 3px;
+}
+.knopf-klein {
+  font: inherit; font-size: .85rem; padding: .2rem .6rem; cursor: pointer;
+  background: var(--akzent-hell); color: var(--akzent); border: 1px solid transparent; border-radius: var(--radius);
+}
+.leise { color: var(--text-leise); font-weight: 400; }
+
+/* 7-Tage-Liste: in der Profi-Ansicht anklickbar */
+.modus-profi .tage li { cursor: pointer; }
+.modus-profi .tage li:hover { background: var(--flaeche-leise); }
+.modus-profi .tage li.gewaehlt { background: var(--akzent-hell); box-shadow: inset 3px 0 0 var(--akzent); }
+
+/* ---- Profi: Wetterkarte ---- */
+.ebenen { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.ebenen button {
+  font: inherit; font-size: .9rem; padding: .35rem .8rem; min-height: 40px; cursor: pointer;
+  background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); border-radius: var(--radius);
+}
+.ebenen button[aria-pressed="true"] { background: var(--akzent); color: #fff; border-color: var(--akzent); }
+.karte.karte-wetter { margin-top: 0; height: 300px; }
+.raster-wert {
+  font-size: .75rem; font-weight: 600; text-align: center; color: #1b1b1b;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap; line-height: 18px;
+}
+.raster-wert .pfeil { display: inline-block; margin-right: 2px; font-weight: 700; }
+.karten-legende { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--text-leise); margin-top: .4rem; }
+.karten-legende .verlauf { flex: 1; height: 8px; border-radius: 4px; max-width: 260px; }
+
+@media (min-width: 600px) {
+  .himmel { height: 210px; }
+  .messgeraet svg { height: 140px; }
+  .karte.karte-wetter { height: 380px; }
+}
+
+/* Wer im Betriebssystem "Bewegung reduzieren" eingestellt hat: alles still.
+   Tropfen und Flocken bleiben dann verteilt am Himmel stehen (--y). */
+@media (prefers-reduced-motion: reduce) {
+  .himmel *, .himmel *::before, .messer * { animation: none !important; }
+  .himmel .tropfen, .himmel .flocke { transform: translateY(var(--y, 60px)); }
+}
+
+/* ==========================================================================
+   MITMACHEN: Wetter-Mixer, Tier-Lexikon, Steckbriefe, Abspielen
+   ========================================================================== */
+.spiel-titel { margin-top: 0; }
+
+/* ---- Wetter-Mixer ---- */
+.mixer { display: grid; gap: .75rem; }
+.himmel.klein { height: 120px; margin: 0; }
+.mixer-regler { display: grid; gap: .6rem; }
+.mixer-regler label { display: grid; gap: .15rem; font-weight: 600; }
+.mixer-regler label strong { color: var(--akzent); }
+.mixer-regler input[type="range"] { width: 100%; height: var(--tippflaeche); accent-color: var(--akzent); margin: 0; }
+.mixer-knoepfe, .lexikon-filter { display: flex; flex-wrap: wrap; gap: .4rem; }
+.mixer-knoepfe button, .lexikon-filter button, .tier-chip {
+  font: inherit; min-height: var(--tippflaeche); padding: .3rem .9rem; cursor: pointer;
+  background: var(--flaeche); color: var(--text);
+  border: 2px solid var(--linie); border-radius: 999px;
+}
+.mixer-knoepfe button[aria-pressed="true"], .lexikon-filter button[aria-pressed="true"] {
+  background: var(--akzent); border-color: var(--akzent); color: #fff;
+}
+.tier-chip { min-height: 38px; margin: 0 .3rem .3rem 0; font-size: .95rem; }
+.mixer-hinweis:empty { display: none; }
+.mixer-hinweis { background: var(--flaeche-leise); padding: .5rem .75rem; border-radius: var(--radius); margin: .75rem 0 0; }
+.mixer-ergebnis { display: grid; gap: .5rem; margin-top: .75rem; }
+.mixer-ergebnis h4 { margin: .25rem 0; }
+.mixer-ergebnis ul { margin: 0; padding-left: 1.2rem; }
+
+/* ---- Tier-Lexikon ---- */
+.lexikon-raster {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .4rem; margin: .75rem 0;
+}
+.lexikon-tier {
+  position: relative; display: grid; justify-items: center; gap: .1rem;
+  font: inherit; font-size: .8rem; padding: .5rem .25rem; cursor: pointer;
+  background: var(--flaeche); color: var(--text);
+  border: 2px solid var(--linie); border-radius: var(--radius);
+  transition: transform .15s;
+}
+.lexikon-tier .emoji { font-size: 1.9rem; line-height: 1.1; }
+.lexikon-tier:hover { transform: translateY(-2px); }
+.lexikon-tier.gewaehlt { border-color: var(--akzent); background: var(--akzent-hell); }
+.heute-stern { position: absolute; top: 2px; right: 4px; font-size: .8rem; }
+.heute-status { font-weight: 700; margin: .25rem 0 .5rem; }
+.heute-status.gut { color: var(--gruen); }
+.lieblingswetter { margin: .4rem 0 1rem; font-size: .95rem; }
+
+/* ---- Steckbrief in der Tierkarte ---- */
+.steckbrief { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .75rem; margin: .6rem 0; }
+.steckbrief div { background: var(--flaeche); border-radius: var(--radius); padding: .4rem .6rem; }
+.steckbrief dt { font-size: .78rem; color: var(--text-leise); }
+.steckbrief dd { margin: 0; font-size: .92rem; line-height: 1.35; }
+.wetter-trick { background: var(--flaeche); border-left: 4px solid var(--gruen); padding: .5rem .7rem; border-radius: var(--radius); }
+
+/* ---- Profi: Abspielen & Kartenpunkt ---- */
+.zs-knoepfe { display: inline-flex; gap: .4rem; }
+#zs-abspielen[aria-pressed="true"] { background: var(--akzent); color: #fff; }
+.punkt-info dl { display: grid; grid-template-columns: auto auto; gap: .1rem .75rem; margin: .35rem 0; font-size: .85rem; }
+.punkt-info dt { color: var(--text-leise); }
+.punkt-info dd { margin: 0; text-align: right; font-weight: 600; white-space: nowrap; }
+.punkt-info small { color: var(--text-leise); }
+
+@media (min-width: 600px) {
+  .mixer { grid-template-columns: 1fr 1fr; align-items: center; }
+  .himmel.klein { height: 160px; }
+  .mixer-ergebnis { grid-template-columns: repeat(3, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lexikon-tier { transition: none; }
+}
+
+/* Handy: Zeitschieber kompakter, damit er beim Scrollen nicht zu viel verdeckt */
+@media (max-width: 599px) {
+  .zeitschieber { padding-bottom: 1.2rem; }
+  .zs-kopf { font-size: .9rem; }
+}

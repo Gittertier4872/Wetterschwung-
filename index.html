@@ -9,7 +9,7 @@
 
   <!-- Karte: Leaflet -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body class="modus-profi">
 
@@ -53,16 +53,56 @@
     <!-- ===== 1. JETZT ===== -->
     <section id="jetzt" class="abschnitt">
       <h2><span class="nur-profi">Jetzt &amp; die nächsten 7 Tage</span><span class="nur-kind">Wie ist das Wetter?</span></h2>
+      <!-- Kinder: animierter Himmel -->
+      <div id="himmel" class="himmel nur-kind" aria-hidden="true"></div>
+
+      <!-- Profi: Zeitschieber – alle Werte, Karte und Diagramm springen mit -->
+      <div id="zeitschieber" class="zeitschieber nur-profi" hidden>
+        <div class="zs-kopf">
+          <span id="zs-zeit" aria-live="polite">Jetzt</span>
+          <span class="zs-knoepfe">
+            <button type="button" id="zs-abspielen" class="knopf-klein" aria-pressed="false">▶ Abspielen</button>
+            <button type="button" id="zs-jetzt" class="knopf-klein">Zurück zu jetzt</button>
+          </span>
+        </div>
+        <div class="zs-regler">
+          <button type="button" id="zs-zurueck" class="zs-pfeil" aria-label="Eine Stunde früher">‹</button>
+          <div class="zs-spur">
+            <input type="range" id="zs-regler" min="0" max="0" value="0" step="1" aria-label="Zeitpunkt wählen">
+            <div id="zs-tage" class="zs-tage" aria-hidden="true"></div>
+          </div>
+          <button type="button" id="zs-vor" class="zs-pfeil" aria-label="Eine Stunde später">›</button>
+        </div>
+      </div>
+
       <div id="jetzt-aktuell" class="karte-box"></div>
+
+      <!-- Kinder: Thermometer, Regenglas, Windrad -->
+      <div id="kind-messer" class="nur-kind"></div>
+
+      <!-- Profi: Wetterkarte mit Ebenen -->
+      <div class="wetterkarte-box nur-profi">
+        <h3>Wetterkarte der Umgebung</h3>
+        <div class="ebenen" role="group" aria-label="Kartenebene wählen">
+          <button type="button" data-ebene="temperatur">Temperatur</button>
+          <button type="button" data-ebene="niederschlag">Niederschlag</button>
+          <button type="button" data-ebene="wind">Wind</button>
+        </div>
+        <div id="karte-wetter" class="karte karte-wetter" aria-label="Wetterkarte: Raster von 5 mal 5 Punkten rund um den Ort"></div>
+        <div id="karte-legende" class="karten-legende"></div>
+        <p id="karte-status" class="hinweis-klein"></p>
+      </div>
 
       <div id="jetzt-kind" class="nur-kind">
         <div id="kind-hinweise" class="karte-box"></div>
         <div id="kind-tiere" class="tiere-raster"></div>
         <div id="kind-quiz-tier" class="karte-box quiz"></div>
         <div id="kind-schnee" class="karte-box"></div>
+        <div id="kind-mixer" class="karte-box spiel"></div>
+        <div id="kind-lexikon" class="karte-box spiel"></div>
       </div>
 
-      <h3>Die nächsten 24 Stunden</h3>
+      <h3><span class="nur-kind">Die nächsten 24 Stunden</span><span class="nur-profi">Stundenverlauf um den gewählten Zeitpunkt</span></h3>
       <div class="diagramm-box"><canvas id="diagramm-stunden" aria-label="Temperatur und Regenwahrscheinlichkeit der nächsten 24 Stunden"></canvas></div>
 
       <h3>7 Tage</h3>
@@ -144,17 +184,20 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
   <!-- Gemeinsame Module (auch von vergleich.html genutzt) -->
-  <script src="js/api.js"></script>
-  <script src="js/statistik.js"></script>
-  <script src="js/orte.js"></script>
-  <script src="js/daten.js"></script>
-  <script src="js/daten/wettercodes.js"></script>
-  <script src="js/daten/tiere.js"></script>
-  <script src="js/daten/hinweise.js"></script>
-  <script src="js/kinder.js"></script>
-  <script src="js/ui.js"></script>
+  <script src="js/api.js?v=7"></script>
+  <script src="js/statistik.js?v=7"></script>
+  <script src="js/orte.js?v=7"></script>
+  <script src="js/daten.js?v=7"></script>
+  <script src="js/daten/wettercodes.js?v=7"></script>
+  <script src="js/daten/tiere.js?v=7"></script>
+  <script src="js/daten/tier-steckbriefe.js?v=7"></script>
+  <script src="js/daten/hinweise.js?v=7"></script>
+  <script src="js/kinder.js?v=7"></script>
+  <script src="js/ui.js?v=7"></script>
 
   <!-- Nur für diese Seite -->
-  <script src="js/app.js"></script>
+  <script src="js/visuell.js?v=7"></script>
+  <script src="js/spielplatz.js?v=7"></script>
+  <script src="js/app.js?v=7"></script>
 </body>
 </html>

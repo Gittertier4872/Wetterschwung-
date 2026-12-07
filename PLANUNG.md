@@ -212,3 +212,20 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - Unterschieden: Flocken (≥ 0,1 cm Neuschnee), richtiger Schnee (≥ 1 cm), Schneedecke (≥ 1 cm liegend).
 - Zuletzt: ERA5-Archiv + letzte 7 Tage aus der Vorhersage.
 - Nächstes Mal: 16 Tage Vorhersage → bis 35 Tage Szenario-Wahrscheinlichkeit → danach Schnee-Kalender (Mittel 1991–2020 je Monat) als Ausblick für ein Jahr; das ist **keine** Vorhersage.
+
+## 12. Wetter als Bild & mehr Interaktion (Dez. 2026)
+
+**Kinder**
+- Animierter Himmel (Sonne/Mond, Wolken, Regen, Schnee, Blitz, Nebel, Sterne) und Seitenfarben passend zum Wetter.
+- Thermometer, Regenglas (Regen der nächsten 24 h) und Windrad (dreht sich je nach Wind).
+- Wetter-Mixer: Temperatur, Wind, Sonne/Regen/Schnee selbst einstellen → Himmel, Tiere und Koffer reagieren; Wetterkunde-Hinweise (z. B. Schnee bei 20 °C).
+- Tier-Lexikon mit Filtern (Heute, Regen, Sonne, Kälte, Hitze, Wind); 25 Tiereinträge, Steckbriefe (wohnt, frisst, Größe, Alter, Wetter-Trick) in `js/daten/tier-steckbriefe.js`.
+
+**Profi**
+- Zeitschieber über 7 Tage (stündlich), klebt unter der Kopfzeile; Abspielen-Knopf; Klick ins Diagramm oder auf einen Tag springt dorthin.
+- Wetterkarte der Umgebung: 5 × 5 Raster (ca. 20 km, 25 Kostenpunkte), Ebenen Temperatur/Niederschlag/Wind, Skala passt sich der Umgebung an, Klick auf eine Kachel zeigt alle Werte.
+
+**Leistung**
+- Animationen nur über transform/opacity, pausieren außerhalb des Bildes und im Hintergrund-Tab, still bei „Bewegung reduzieren“.
+- Beim Schieben werden Karte, Liste und Diagramm nur aktualisiert, nicht neu gebaut: gemessen ~2 ms pro Schritt (Budget 16,7 ms).
+- Versionsnummer (`?v=`) an Skripten/CSS, damit nach einem Update keine alten Dateien aus dem Browser-Speicher kommen. **Bei jeder Änderung hochzählen.**

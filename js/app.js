@@ -30,6 +30,10 @@
   // ========================================================================
   async function start() {
     ui.diagrammGrundeinstellungen();
+    // Höhe der Kopfzeile merken, damit der Zeitschieber direkt darunter klebt
+    const kopfHoehe = () => document.documentElement.style.setProperty('--kopf-hoehe', document.querySelector('.kopf').offsetHeight + 'px');
+    kopfHoehe();
+    window.addEventListener('resize', kopfHoehe, { passive: true });
     ui.modusVerbinden();
     ui.zaehlerVerbinden($('#abrufzaehler'));
 
@@ -50,9 +54,19 @@
 
     szenarioBedienungBauen();
     zeitraumBedienungBauen();
+    zeitschieberVerbinden();
+    wetterkarteEinrichten();
     // Kinder-Inhalte hängen vom Modus ab → beim Umschalten neu zeichnen
     document.addEventListener('ws-modus', () => {
-      if (z.jetzt) kinderJetztZeigen();
+      if (z.jetzt) {
+        jetztZeigen(); // Profi zeigt die gewählte Stunde, Kinder immer "jetzt"
+        kinderJetztZeigen();
+      }
+      if (ui.modus() === 'profi') {
+        // Karte war versteckt → Größe neu berechnen, Raster bei Bedarf laden
+        setTimeout(() => wetterKarte && wetterKarte.einpassen(), 50);
+        ladeRaster();
+      }
     });
 
     allesLaden();
@@ -63,7 +77,9 @@
     WS.orte.speichern(ort);
     markierung.setLatLng([ort.lat, ort.lon]);
     if (zentrieren) karte.setView([ort.lat, ort.lon], 9);
-    Object.assign(z, { jetzt: null, ensemble: null, gewichte: null, gewichteQuelle: null, frueher: null, zukunft: null, schnee: null });
+    if (wetterKarte) wetterKarte.setzeOrt(ort);
+    abspielenStopp();
+    Object.assign(z, { jetzt: null, stunde: 0, raster: null, ensemble: null, gewichte: null, gewichteQuelle: null, frueher: null, zukunft: null, schnee: null });
     z.genauigkeit = new Map();
     allesLaden();
     document.querySelector('#jetzt').scrollIntoView({ behavior: 'smooth' });
@@ -103,16 +119,45 @@
       const j = await WS.daten.jetzt(o);
       if (veraltet(o)) return;
       z.jetzt = j;
+      z.stunde = 0;
+      delete $('#tage').dataset.fertig;
+      zeitschieberEinrichten();
       jetztZeigen();
       kinderJetztZeigen();
+      if (ui.modus() === 'profi') ladeRaster();
     } catch (e) {
       ui.fehler(box, e, ladeJetzt);
     }
   }
 
+  // ---- Werte zu einer bestimmten Stunde (0 = jetzt) ------------------------
+  function werteZurStunde(i) {
+    const { aktuell: a, alle: h } = z.jetzt;
+    if (i === 0) return { ...a, zeit: a.time };
+    const w = (feld) => h[feld][i];
+    return {
+      zeit: h.time[i],
+      temperature_2m: w('temperature_2m'),
+      apparent_temperature: w('apparent_temperature'),
+      weather_code: w('weather_code'),
+      is_day: w('is_day'),
+      wind_speed_10m: w('wind_speed_10m'),
+      wind_gusts_10m: w('wind_gusts_10m'),
+      wind_direction_10m: w('wind_direction_10m'),
+      relative_humidity_2m: w('relative_humidity_2m'),
+      precipitation: w('precipitation'),
+      cloud_cover: w('cloud_cover'),
+      regenWkt: w('precipitation_probability'),
+    };
+  }
+
   function jetztZeigen() {
-    const { aktuell: a, stunden: st, tage: t } = z.jetzt;
+    const { tage: t } = z.jetzt;
+    const i = ui.modus() === 'profi' ? z.stunde : 0;
+    const a = werteZurStunde(i);
     const c = WS.wettercodes.von(a.weather_code, a.is_day === 1);
+    const tagIndex = Math.max(0, t.time.indexOf(a.zeit.slice(0, 10)));
+    const richtung = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(((a.wind_direction_10m ?? 0) % 360) / 45) % 8];
 
     $('#jetzt-aktuell').innerHTML = `
       <div class="aktuell">
@@ -123,32 +168,115 @@
           <span class="nur-kind">${c.kind}</span>
         </div>
         <div class="werte-raster nur-profi">
-          <div class="wert"><small>Wind / Böen</small><strong>${Math.round(a.wind_speed_10m)} / ${Math.round(a.wind_gusts_10m)} km/h</strong></div>
+          <div class="wert"><small>Wind / Böen</small><strong>${Math.round(a.wind_speed_10m)} / ${Math.round(a.wind_gusts_10m)} km/h <span class="leise">aus ${richtung}</span></strong></div>
           <div class="wert"><small>Luftfeuchte</small><strong>${a.relative_humidity_2m} %</strong></div>
           <div class="wert"><small>Bewölkung</small><strong>${a.cloud_cover} %</strong></div>
-          <div class="wert"><small>Niederschlag</small><strong>${ui.r(a.precipitation)} mm</strong></div>
-          <div class="wert"><small>UV-Index max.</small><strong>${ui.r(t.uv_index_max[0])}</strong></div>
-          <div class="wert"><small>Sonne</small><strong>${ui.uhrzeit(t.sunrise[0])} – ${ui.uhrzeit(t.sunset[0])}</strong></div>
+          <div class="wert"><small>Niederschlag${i === 0 ? '' : ' / Std.'}</small><strong>${ui.r(a.precipitation)} mm${a.regenWkt !== undefined ? ` <span class="leise">· ${a.regenWkt ?? '–'} %</span>` : ''}</strong></div>
+          <div class="wert"><small>UV-Index max.</small><strong>${ui.r(t.uv_index_max[tagIndex])}</strong></div>
+          <div class="wert"><small>Sonne</small><strong>${ui.uhrzeit(t.sunrise[tagIndex])} – ${ui.uhrzeit(t.sunset[tagIndex])}</strong></div>
         </div>
       </div>`;
 
-    // Stundendiagramm: Temperatur (Linie) + Regenwahrscheinlichkeit (Balken)
-    ui.diagramm($('#diagramm-stunden'), {
+    stundenDiagramm();
+
+    // 7 Tage: nur bei neuen Daten aufbauen, danach nur die Markierung verschieben
+    if (!$('#tage').dataset.fertig) tageZeigen();
+    const gewaehlt = i > 0 ? t.time[tagIndex] : null;
+    document.querySelectorAll('#tage li').forEach((li) => li.classList.toggle('gewaehlt', li.dataset.tag === gewaehlt));
+
+    if (wetterKarte) wetterKarte.setzeZeit(z.jetzt.alle.time[i]);
+  }
+
+  /** 7-Tage-Liste – in der Profi-Ansicht anklickbar (springt mit dem Zeitschieber dorthin) */
+  function tageZeigen() {
+    const t = z.jetzt.tage;
+    $('#tage').dataset.fertig = '1';
+    $('#tage').innerHTML = t.time
+      .map((tag, k) => {
+        const cc = WS.wettercodes.von(t.weather_code[k]);
+        return `<li data-tag="${tag}">
+          <span class="tag-name">${k === 0 ? 'Heute' : ui.wochentag(tag)}</span>
+          <span class="tag-emoji" title="${cc.text}">${cc.emoji}</span>
+          <span class="tag-regen">💧 ${t.precipitation_probability_max[k] ?? '–'} %<span class="nur-profi"> · ${ui.r(t.precipitation_sum[k])} mm</span></span>
+          <span class="tag-temp"><span class="min">${Math.round(t.temperature_2m_min[k])}°</span> / <strong>${Math.round(t.temperature_2m_max[k])}°</strong></span>
+        </li>`;
+      })
+      .join('');
+  }
+
+  // ---- Stundendiagramm -----------------------------------------------------
+  // Kinder: die nächsten 24 Stunden. Profi: 24 Stunden um den gewählten
+  // Zeitpunkt, mit gestrichelter Linie an der gewählten Stunde.
+  let stundenChart = null;
+  const markierungsLinie = {
+    id: 'markierung',
+    afterDatasetsDraw(chart, _args, opt) {
+      if (opt.index === null || opt.index === undefined) return;
+      const x = chart.scales.x.getPixelForValue(opt.index);
+      const { top, bottom } = chart.chartArea;
+      const c = chart.ctx;
+      c.save();
+      c.strokeStyle = '#1b1b1b';
+      c.lineWidth = 1.5;
+      c.setLineDash([4, 3]);
+      c.beginPath();
+      c.moveTo(x, top);
+      c.lineTo(x, bottom);
+      c.stroke();
+      c.restore();
+    },
+  };
+
+  function stundenFenster() {
+    const h = z.jetzt.alle;
+    const profi = ui.modus() === 'profi';
+    const i = profi ? z.stunde : 0;
+    const start = profi ? Math.max(0, Math.min(i - 6, h.time.length - 24)) : 0;
+    const bereich = (feld) => h[feld].slice(start, start + 24);
+    return {
+      start,
+      labels: bereich('time').map((x) => (x.slice(11, 13) === '00' ? ui.wochentag(x.slice(0, 10)) : ui.uhrzeit(x))),
+      temperatur: bereich('temperature_2m'),
+      regenWkt: bereich('precipitation_probability'),
+      markierung: profi ? i - start : null,
+    };
+  }
+
+  function stundenDiagramm() {
+    const f = stundenFenster();
+    // Schon vorhanden? Dann nur die Daten tauschen – beim Schieben viel flüssiger.
+    if (stundenChart && stundenChart.ctx) {
+      stundenChart.data.labels = f.labels;
+      stundenChart.data.datasets[0].data = f.temperatur;
+      stundenChart.data.datasets[1].data = f.regenWkt;
+      stundenChart.options.plugins.markierung.index = f.markierung;
+      stundenChart.update('none');
+      return;
+    }
+    stundenChart = ui.diagramm($('#diagramm-stunden'), {
+      plugins: [markierungsLinie],
       data: {
-        labels: st.zeit.map((x) => ui.uhrzeit(x)),
+        labels: f.labels,
         datasets: [
           {
-            type: 'line', label: 'Temperatur (°C)', data: st.temperatur, yAxisID: 'y',
+            type: 'line', label: 'Temperatur (°C)', data: f.temperatur, yAxisID: 'y',
             borderColor: '#b3261e', backgroundColor: '#b3261e', tension: 0.3, pointRadius: 0,
           },
           {
-            type: 'bar', label: 'Regenwahrscheinlichkeit (%)', data: st.regenWkt, yAxisID: 'y2',
+            type: 'bar', label: 'Regenwahrscheinlichkeit (%)', data: f.regenWkt, yAxisID: 'y2',
             backgroundColor: 'rgba(31,78,121,.32)',
           },
         ],
       },
       options: {
         interaction: { mode: 'index', intersect: false },
+        // Profi: Klick ins Diagramm setzt den Zeitschieber auf diese Stunde
+        onClick: (e, _el, chart) => {
+          if (ui.modus() !== 'profi') return;
+          const idx = Math.round(chart.scales.x.getValueForPixel(e.x));
+          stundeSetzen(stundenFenster().start + idx);
+        },
+        plugins: { markierung: { index: f.markierung } },
         scales: {
           x: { ticks: { maxTicksLimit: ui.achsenTicks() } },
           y: { title: { display: false } },
@@ -156,19 +284,114 @@
         },
       },
     });
+  }
 
-    // 7 Tage
-    $('#tage').innerHTML = t.time
-      .map((tag, i) => {
-        const cc = WS.wettercodes.von(t.weather_code[i]);
-        return `<li>
-          <span class="tag-name">${i === 0 ? 'Heute' : ui.wochentag(tag)}</span>
-          <span class="tag-emoji" title="${cc.text}">${cc.emoji}</span>
-          <span class="tag-regen">💧 ${t.precipitation_probability_max[i] ?? '–'} %<span class="nur-profi"> · ${ui.r(t.precipitation_sum[i])} mm</span></span>
-          <span class="tag-temp"><span class="min">${Math.round(t.temperature_2m_min[i])}°</span> / <strong>${Math.round(t.temperature_2m_max[i])}°</strong></span>
-        </li>`;
-      })
+  // ========================================================================
+  // ZEITSCHIEBER (Profi)
+  // ========================================================================
+  function zeitschieberEinrichten() {
+    const h = z.jetzt.alle;
+    const regler = $('#zs-regler');
+    regler.max = h.time.length - 1;
+    regler.value = 0;
+    $('#zeitschieber').hidden = false;
+    // Tagesmarken unter dem Regler (jeweils Mitternacht)
+    const n = h.time.length - 1;
+    $('#zs-tage').innerHTML = h.time
+      .map((t, k) => (k > 0 && t.slice(11, 13) === '00'
+        ? `<span style="left:${(k / n) * 100}%">${ui.wochentag(t.slice(0, 10))}</span>` : ''))
       .join('');
+    zeitschieberText();
+  }
+
+  function zeitschieberText() {
+    const h = z.jetzt.alle;
+    const t = h.time[z.stunde];
+    const tag = t.slice(0, 10) === h.time[0].slice(0, 10)
+      ? 'Heute'
+      : new Date(t).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric' });
+    $('#zs-zeit').innerHTML = z.stunde === 0
+      ? '<strong>Jetzt</strong> <span class="leise">· Regler ziehen: 7 Tage Stunde für Stunde</span>'
+      : `<strong>${tag}, ${ui.uhrzeit(t)} Uhr</strong> <span class="leise">· in ${z.stunde} Std.</span>`;
+    $('#zs-jetzt').hidden = z.stunde === 0;
+  }
+
+  // ---- Abspielen: läuft Stunde für Stunde durch die 7 Tage ----
+  let abspielTakt = null;
+  function abspielenStart() {
+    if (!z.jetzt) return;
+    if (z.stunde >= z.jetzt.alle.time.length - 1) stundeSetzen(0); // am Ende? von vorn
+    $('#zs-abspielen').textContent = '❚❚ Pause';
+    $('#zs-abspielen').setAttribute('aria-pressed', 'true');
+    abspielTakt = setInterval(() => {
+      if (z.stunde >= z.jetzt.alle.time.length - 1) return abspielenStopp();
+      stundeSetzen(z.stunde + 1);
+    }, 140);
+  }
+  function abspielenStopp() {
+    if (!abspielTakt) return;
+    clearInterval(abspielTakt);
+    abspielTakt = null;
+    $('#zs-abspielen').textContent = '▶ Abspielen';
+    $('#zs-abspielen').setAttribute('aria-pressed', 'false');
+  }
+
+  let schiebeRahmen = 0;
+  function stundeSetzen(i) {
+    if (!z.jetzt) return;
+    const max = z.jetzt.alle.time.length - 1;
+    z.stunde = Math.max(0, Math.min(max, Math.round(i)));
+    $('#zs-regler').value = z.stunde;
+    zeitschieberText();
+    // höchstens einmal pro Bildschirm-Bild neu zeichnen → flüssig auch auf dem Handy
+    cancelAnimationFrame(schiebeRahmen);
+    schiebeRahmen = requestAnimationFrame(jetztZeigen);
+  }
+
+  function zeitschieberVerbinden() {
+    $('#zs-regler').addEventListener('input', (e) => stundeSetzen(Number(e.target.value)));
+    $('#zs-zurueck').addEventListener('click', () => stundeSetzen(z.stunde - 1));
+    $('#zs-vor').addEventListener('click', () => stundeSetzen(z.stunde + 1));
+    $('#zs-jetzt').addEventListener('click', () => { abspielenStopp(); stundeSetzen(0); });
+    $('#zs-abspielen').addEventListener('click', () => (abspielTakt ? abspielenStopp() : abspielenStart()));
+    // Wer selbst schiebt, übernimmt – das Abspielen stoppt
+    ['#zs-regler', '#zs-zurueck', '#zs-vor'].forEach((id) => $(id).addEventListener('pointerdown', abspielenStopp));
+    // Klick auf einen Tag der 7-Tage-Liste → 13 Uhr an diesem Tag (heute: jetzt)
+    $('#tage').addEventListener('click', (e) => {
+      const li = e.target.closest('li[data-tag]');
+      if (!li || ui.modus() !== 'profi' || !z.jetzt) return;
+      const h = z.jetzt.alle;
+      const k = h.time.indexOf(`${li.dataset.tag}T13:00`);
+      stundeSetzen(li.dataset.tag === h.time[0].slice(0, 10) || k < 0 ? 0 : k);
+    });
+  }
+
+  // ========================================================================
+  // WETTERKARTE (Profi)
+  // ========================================================================
+  let wetterKarte = null;
+  function wetterkarteEinrichten() {
+    wetterKarte = WS.visuell.wetterkarte('karte-wetter', $('#karte-legende'), ort);
+    const knoepfe = document.querySelectorAll('.ebenen [data-ebene]');
+    const markieren = () => knoepfe.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ebene === wetterKarte.ebene())));
+    knoepfe.forEach((b) => b.addEventListener('click', () => { wetterKarte.setzeEbene(b.dataset.ebene); markieren(); }));
+    markieren();
+  }
+
+  async function ladeRaster() {
+    const o = ort;
+    if (z.raster || !wetterKarte) return;
+    $('#karte-status').textContent = 'Karte wird geladen …';
+    try {
+      const r = await WS.daten.raster(o);
+      if (veraltet(o)) return;
+      z.raster = r;
+      wetterKarte.setzeDaten(r);
+      if (z.jetzt) wetterKarte.setzeZeit(z.jetzt.alle.time[z.stunde]);
+      $('#karte-status').textContent = 'Raster aus 25 Punkten im Abstand von etwa 20 km. Die Pfeile zeigen, wohin der Wind weht.';
+    } catch (e) {
+      $('#karte-status').textContent = '⚠️ ' + e.message;
+    }
   }
 
   // ---- Kinder-Teil von "Jetzt": Hinweise, Tiere, Quiz ----
@@ -176,6 +399,12 @@
     const w = WS.kinder.wetterlage(z.jetzt, z.zukunft ? { heisseTage2050: z.zukunft.heisseTage.zukunft } : {});
     const H = WS.hinweise;
     const hinweise = H.fuer(w);
+
+    WS.visuell.himmel($('#himmel'), z.jetzt.aktuell);
+    WS.visuell.stimmung(z.jetzt.aktuell);
+    WS.visuell.messer($('#kind-messer'), z.jetzt);
+    WS.spielplatz.mixer($('#kind-mixer'), w);
+    WS.spielplatz.lexikon($('#kind-lexikon'), w);
 
     $('#kind-hinweise').innerHTML = `
       <p class="kind-satz">🌡️ Draußen ist es ${H.vergleich(H.temperaturVergleiche, w.temp)}.</p>

@@ -33,7 +33,11 @@ WS.daten = (() => {
         'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m',
         'relative_humidity_2m', 'precipitation', 'cloud_cover',
       ],
-      hourly: ['temperature_2m', 'precipitation_probability', 'precipitation', 'weather_code', 'uv_index'],
+      hourly: [
+        'temperature_2m', 'apparent_temperature', 'precipitation_probability', 'precipitation',
+        'weather_code', 'uv_index', 'is_day', 'wind_speed_10m', 'wind_gusts_10m',
+        'wind_direction_10m', 'relative_humidity_2m', 'cloud_cover',
+      ],
       daily: [
         'weather_code', 'temperature_2m_max', 'temperature_2m_min',
         'precipitation_probability_max', 'precipitation_sum', 'wind_gusts_10m_max',
@@ -56,7 +60,38 @@ WS.daten = (() => {
         code: naechste('weather_code'),
         uv: naechste('uv_index'),
       },
+      // alle Stunden ab jetzt bis Ende Tag 7 – für den Zeitschieber (Profi)
+      alle: Object.fromEntries(Object.entries(d.hourly).map(([k, v]) => [k, v.slice(start)])),
       tage: d.daily,
+    };
+  }
+
+  // ========================================================================
+  // 1b. WETTERKARTE  (Raster aus 5 × 5 Punkten rund um den Ort)
+  //     Open-Meteo nimmt mehrere Koordinaten in EINEM Abruf an.
+  //     Kosten: 1 Punkt pro Rasterpunkt → 25 Punkte.
+  // ========================================================================
+  async function raster(ort) {
+    const SCHRITT_LAT = 0.2; // ≈ 22 km
+    const SCHRITT_LON = 0.3; // ≈ 20 km in Mitteleuropa
+    const punkte = [];
+    for (let i = -2; i <= 2; i++) {
+      for (let j = -2; j <= 2; j++) {
+        punkte.push({ lat: +(ort.lat + i * SCHRITT_LAT).toFixed(3), lon: +(ort.lon + j * SCHRITT_LON).toFixed(3) });
+      }
+    }
+    const antwort = await WS.api.holen('forecast', {
+      latitude: punkte.map((p) => p.lat),
+      longitude: punkte.map((p) => p.lon),
+      timezone: 'auto',
+      forecast_days: 7,
+      hourly: ['temperature_2m', 'precipitation', 'wind_speed_10m', 'wind_direction_10m'],
+    });
+    const liste = Array.isArray(antwort) ? antwort : [antwort];
+    return {
+      schritt: { lat: SCHRITT_LAT, lon: SCHRITT_LON },
+      zeit: liste[0].hourly.time,
+      punkte: punkte.map((p, k) => ({ ...p, h: liste[k].hourly })),
     };
   }
 
@@ -545,6 +580,7 @@ WS.daten = (() => {
 
   return {
     jetzt,
+    raster,
     ENSEMBLE,
     SZENARIO_VARIABLEN,
     ensembleRoh,

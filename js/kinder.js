@@ -55,11 +55,41 @@ WS.kinder = (() => {
         </div>
         <p class="tier-satz">${tier.satz}</p>
         <ul class="tier-infos">${tier.infos.map((i) => `<li>${i}</li>`).join('')}</ul>
-        ${tier.mehr && tier.mehr.length
-          ? `<details class="tier-mehr"><summary>Mehr Infos</summary>
-               <ul>${tier.mehr.map((i) => `<li>${i}</li>`).join('')}</ul></details>`
-          : ''}
+        ${mehrInfos(tier)}
       </article>`;
+  }
+
+  /** Lieblingswetter in Worten, aus den Bedingungen erzeugt */
+  function lieblingswetter(tier) {
+    const b = tier.wenn;
+    const teile = [];
+    if (b.sonne) teile.push('Sonne');
+    if (b.regen === true) teile.push('Regen');
+    if (b.regen === false) teile.push('trocken');
+    if (b.schnee) teile.push('Schnee');
+    if (b.temp) {
+      const [von, bis] = b.temp;
+      teile.push(von <= -30 ? `bis ${bis} °C` : bis >= 45 ? `ab ${von} °C` : `${von} bis ${bis} °C`);
+    }
+    if (b.wind) teile.push(b.wind[0] >= 20 ? 'viel Wind' : 'wenig Wind');
+    return teile.join(', ');
+  }
+
+  /** Stufe 3: Steckbrief, Wetter-Trick und weitere Fakten hinter "Mehr Infos" */
+  function mehrInfos(tier) {
+    const sb = (WS.tierSteckbriefe || {})[tier.name];
+    const fakten = tier.mehr || [];
+    if (!sb && !fakten.length) return '';
+    return `<details class="tier-mehr"><summary>Mehr Infos</summary>
+      ${sb ? `<dl class="steckbrief">
+        <div><dt>🏠 Wohnt</dt><dd>${sb.wohnt}</dd></div>
+        <div><dt>🍽️ Frisst</dt><dd>${sb.frisst}</dd></div>
+        <div><dt>📏 Größe</dt><dd>${sb.groesse}</dd></div>
+        <div><dt>⏳ Alter</dt><dd>${sb.alter}</dd></div>
+      </dl>
+      <p class="wetter-trick"><strong>Wetter-Trick:</strong> ${sb.trick}</p>` : ''}
+      ${fakten.length ? `<ul>${fakten.map((i) => `<li>${i}</li>`).join('')}</ul>` : ''}
+    </details>`;
   }
 
   /** Quizfrage: Welches Tier freut sich über dieses Wetter? (3 Antworten) */
@@ -118,5 +148,5 @@ WS.kinder = (() => {
     return dinge;
   }
 
-  return { wetterlage, passt, passendeTiere, tierKarte, tierQuiz, quizAnzeigen, koffer };
+  return { wetterlage, passt, passendeTiere, tierKarte, lieblingswetter, tierQuiz, quizAnzeigen, koffer };
 })();
