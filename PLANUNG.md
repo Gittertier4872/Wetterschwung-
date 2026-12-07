@@ -241,3 +241,14 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - Grundkarte: OpenStreetMap, grau und aufgehellt (CSS-Filter). CARTO wurde verworfen, weil es inzwischen einen API-Schlüssel verlangt.
 - Werte als helle Schilder, halbtransparente Flächen mit Rasterlinien, Schalter „Farben“ und „Zahlen“.
 - 3D-Säulenansicht (MapLibre GL, wird erst beim Einschalten geladen): Säulenhöhe = Wert, schräge Ansicht, Klick auf eine Säule zeigt alle Werte, läuft mit dem Zeitschieber mit.
+
+## 14. Grobe Aussage ohne API-Abruf (vorberechnetes Raster)
+
+**Ziel:** Für jeden Ort in Deutschland sofort eine grobe Aussage zu Früher, 2050, Schnee und typischem Monatswetter – unabhängig vom Open-Meteo-Kontingent. Genaue Daten weiter per Knopf.
+
+- **Raster:** Deutschland 47–55° N, 5,5–15,5° O, alle 0,5° → 357 Punkte. Reihenfolge: erst das 1°-Raster (99 Punkte, nach ca. 1 Woche fertig), dann die Zwischenpunkte (komplett nach ca. 3–4 Wochen).
+- **Kennzahlen je Punkt:** Erwärmung (letzte 30 Jahre vs. 1951–1980), Trend/Jahrzehnt, Schneetage früher/heute, Monatswerte 1991–2020 (Temperatur, Niederschlag, Schneetage ≥ 1 cm und Flockentage), 2050: Erwärmung je Modell + heiße Tage. Nur Zeitfenster werden abgerufen, keine ganzen Reihen.
+- **Skript:** `werkzeuge/raster_berechnen.py` (nur Python-Standardbibliothek, fortsetzbar, beachtet Minuten- und Tageslimit, Budget je Lauf über `BUDGET`).
+- **GitHub Action:** `.github/workflows/raster.yml`, täglich 02:17 UTC + Knopf „Run workflow“. Schreibt in den eigenen Zweig `raster-daten` (keine Konflikte mit `main`).
+- **App:** `js/raster.js` lädt `deutschland.json` von raw.githubusercontent.com und mittelt die bis zu 4 nächsten Punkte (≤ 80 km) mit inverser Distanzgewichtung. Ohne Datei oder außerhalb Deutschlands: einfach keine grobe Aussage.
+- **Test:** Rechenlogik mit erfundenen Daten geprüft (ohne Internet). Test-Schalter für eine lokale Datei: `localStorage.setItem('ws-raster-adresse', '/pfad.json')`.

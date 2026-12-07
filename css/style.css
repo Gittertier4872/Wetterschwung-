@@ -730,3 +730,11 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 .karten-legende > span:not(.verlauf) { white-space: nowrap; }
 .karten-legende .verlauf { min-width: 80px; }
 .karten-legende .leise { flex-basis: 100%; }
+
+/* ---- Grobe Aussage aus dem vorberechneten Raster ---- */
+.grob-box { border-left: 3px solid var(--akzent); padding: .25rem 0 .25rem 1rem; margin: 0 0 1rem; }
+.grob-label { font-size: .85rem; color: var(--text-leise); margin: 0 0 .6rem; }
+.tabelle-scroll { overflow-x: auto; }
+.monats-tabelle { font-size: .82rem; border-collapse: collapse; min-width: 640px; }
+.monats-tabelle th, .monats-tabelle td { padding: .3rem .4rem; text-align: right; }
+.monats-tabelle .jetzt { background: var(--akzent-hell); font-weight: 700; }

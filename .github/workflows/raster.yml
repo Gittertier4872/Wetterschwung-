@@ -1,0 +1,60 @@
+# Rechnet jede Nacht weitere Punkte der "groben Aussage" für Deutschland vor
+# (siehe werkzeuge/raster_berechnen.py). Die Ergebnisse landen im eigenen Zweig
+# "raster-daten", damit sie sich nicht mit der normalen Arbeit auf "main" mischen.
+# Die App liest die Datei von dort.
+#
+# Kein API-Schlüssel nötig. Manuell starten: GitHub → Actions → "Raster vorberechnen" → "Run workflow".
+
+name: Raster vorberechnen
+
+on:
+  schedule:
+    - cron: '17 2 * * *'   # täglich 02:17 UTC
+  workflow_dispatch:        # Knopf zum manuellen Starten
+
+permissions:
+  contents: write           # darf in den Zweig raster-daten schreiben
+
+concurrency:
+  group: raster
+  cancel-in-progress: false
+
+jobs:
+  rechnen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Projekt holen
+        uses: actions/checkout@v4
+
+      - name: Datenzweig vorbereiten
+        run: |
+          if git ls-remote --exit-code --heads origin raster-daten > /dev/null; then
+            git fetch --depth 1 origin raster-daten
+            git worktree add ausgabe FETCH_HEAD
+            git -C ausgabe switch -c raster-daten
+          else
+            git worktree add --detach ausgabe
+            git -C ausgabe switch --orphan raster-daten
+          fi
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Punkte berechnen
+        run: python werkzeuge/raster_berechnen.py ausgabe/deutschland.json
+
+      - name: Ergebnisse sichern
+        working-directory: ausgabe
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898231+github-actions[bot]@users.noreply.github.com"
+          git add deutschland.json
+          if git diff --cached --quiet; then
+            echo "Keine neuen Punkte."
+          else
+            git commit -m "Raster: weitere Punkte berechnet"
+            git push origin raster-daten
+          fi

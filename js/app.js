@@ -98,12 +98,23 @@
       ui.laden($(id), 'Wird im Hintergrund geladen …');
     }
     $('#kind-schnee').innerHTML = '';
+    // Grobe Aussage aus dem vorberechneten Raster (kostet kein Kontingent)
+    const o = ort;
+    z.grob = null;
+    grobVersprechen = WS.raster.grob(o).then((g) => {
+      if (veraltet(o)) return null;
+      z.grob = g;
+      if (z.jetzt) kinderJetztZeigen(); // Freibad-Hinweis kennt nun die heißen Tage
+      return g;
+    });
     ladeJetzt();
     ladeSzenarien();
     ladeGenauigkeit();
     ladeFrueher();
     ladeZukunft();
   }
+
+  let grobVersprechen = Promise.resolve(null);
 
   /** Prüft nach einem Abruf, ob inzwischen ein anderer Ort gewählt wurde */
   const veraltet = (o) => o !== ort;
@@ -402,7 +413,8 @@
 
   // ---- Kinder-Teil von "Jetzt": Hinweise, Tiere, Quiz ----
   function kinderJetztZeigen() {
-    const w = WS.kinder.wetterlage(z.jetzt, z.zukunft ? { heisseTage2050: z.zukunft.heisseTage.zukunft } : {});
+    const heiss2050 = z.zukunft ? z.zukunft.heisseTage.zukunft : z.grob && z.grob.k ? z.grob.k.hz : null;
+    const w = WS.kinder.wetterlage(z.jetzt, heiss2050 !== null ? { heisseTage2050: heiss2050 } : {});
     const H = WS.hinweise;
     const hinweise = H.fuer(w);
 
@@ -868,8 +880,9 @@
   function anteil(punkte) {
     return Math.max(1, Math.round((punkte / TAGESKONTINGENT) * 100));
   }
-  function knopfZeigen(box, { titel, kindTitel, text, punkte, extra = '', beiKlick }) {
+  function knopfZeigen(box, { titel, kindTitel, text, punkte, extra = '', vorher = '', beiKlick }) {
     box.innerHTML = `
+      ${vorher}
       <div class="lade-knopf-box">
         <button type="button" class="knopf lade-knopf">
           <span class="nur-profi">${titel}</span><span class="nur-kind">${kindTitel}</span>
@@ -879,6 +892,71 @@
         ${extra}
       </div>`;
     box.querySelector('.lade-knopf').addEventListener('click', beiKlick);
+  }
+
+  // ---- Grobe Aussage (vorberechnetes Raster) ------------------------------
+  const MONATE_LANG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const vz = (x) => (x === null || x === undefined || Number.isNaN(x) ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '±') + ui.r(Math.abs(x)));
+
+  function grobKopf(teil) {
+    return `<p class="grob-label">≈ Grobe Aussage – sofort, ohne Abruf.
+      <span class="nur-profi">Aus einem vorberechneten Raster über Deutschland (alle 0,5°), gemittelt aus den ${teil.punkte} nächsten Punkten
+      (nächster ${teil.naechsterKm} km entfernt). Für genaue Werte an genau diesem Punkt unten laden.</span></p>`;
+  }
+
+  function grobFrueherHtml(g) {
+    if (!g || !g.f) return '';
+    const f = g.f;
+    const [hv, hb] = g.info.heute;
+    const m = new Date().getMonth();
+    const monat = MONATE_LANG[m];
+    const erw = f.th !== null && f.tf !== null ? f.th - f.tf : null;
+    const heuteMittel = z.jetzt ? (z.jetzt.tage.temperature_2m_max[0] + z.jetzt.tage.temperature_2m_min[0]) / 2 : null;
+    const abw = heuteMittel !== null && f.mt[m] !== null ? heuteMittel - f.mt[m] : null;
+    return `<div class="grob-box">
+      ${grobKopf(f)}
+      <div class="kennzahlen nur-profi">
+        <div class="kennzahl"><small>Erwärmung ${hv}–${hb} vs. 1951–1980</small><strong>${vz(erw)} °C</strong></div>
+        <div class="kennzahl"><small>Trend</small><strong>${vz(f.tr)} °C pro Jahrzehnt</strong></div>
+        <div class="kennzahl"><small>Tage mit ≥ 1 cm Neuschnee pro Jahr</small><strong>${ui.r(f.sf)} → ${ui.r(f.sh)}</strong></div>
+        <div class="kennzahl"><small>Normaler ${monat} (1991–2020)</small><strong>${ui.r(f.mt[m])} °C · ${Math.round(f.mr[m])} mm</strong></div>
+        ${abw !== null ? `<div class="kennzahl"><small>Heute vs. normaler ${monat}tag</small><strong>${vz(abw)} °C</strong></div>` : ''}
+      </div>
+      <details class="erklaerung nur-profi">
+        <summary>Typisches Wetter je Monat (1991–2020)</summary>
+        <div class="tabelle-scroll"><table class="monats-tabelle">
+          <thead><tr><th>Monat</th>${MONATE_LANG.map((x, i) => `<th${i === m ? ' class="jetzt"' : ''}>${x.slice(0, 3)}</th>`).join('')}</tr></thead>
+          <tbody>
+            <tr><td>Temperatur °C</td>${f.mt.map((x, i) => `<td${i === m ? ' class="jetzt"' : ''}>${ui.r(x)}</td>`).join('')}</tr>
+            <tr><td>Niederschlag mm</td>${f.mr.map((x, i) => `<td${i === m ? ' class="jetzt"' : ''}>${Math.round(x)}</td>`).join('')}</tr>
+            <tr><td>Schneetage (≥ 1 cm)</td>${f.ms.map((x, i) => `<td${i === m ? ' class="jetzt"' : ''}>${ui.r(x)}</td>`).join('')}</tr>
+          </tbody>
+        </table></div>
+      </details>
+      <div class="nur-kind">
+        ${erw !== null ? `<p class="kind-satz">🕰️ Als deine Großeltern Kinder waren, war es hier im Jahr durchschnittlich etwa <strong>${ui.r(Math.abs(erw))} Grad ${erw >= 0 ? 'kälter' : 'wärmer'}</strong> als heute.</p>` : ''}
+        <p class="kind-satz">❄️ Damals gab es etwa ${Math.round(f.sf)} richtige Schneetage im Jahr – heute sind es ungefähr ${Math.round(f.sh)}.</p>
+        ${abw !== null ? `<p class="kind-satz">🌡️ Heute ist es ${Math.abs(abw) < 1 ? `ungefähr so warm wie an einem normalen ${monat}tag` : `<strong>${ui.r(Math.abs(abw))} Grad ${abw > 0 ? 'wärmer' : 'kälter'}</strong> als an einem normalen ${monat}tag`}.</p>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function grobZukunftHtml(g) {
+    if (!g || !g.k || g.k.mittel === null) return '';
+    const k = g.k;
+    return `<div class="grob-box">
+      ${grobKopf(k)}
+      <div class="kennzahlen nur-profi">
+        <div class="kennzahl"><small>Erwärmung 2041–2050 vs. 1991–2020</small><strong>${vz(k.mittel)} °C</strong></div>
+        <div class="kennzahl"><small>Spannweite der ${k.modelle} Modelle</small><strong>${vz(k.min)} bis ${vz(k.max)} °C</strong></div>
+        <div class="kennzahl"><small>Heiße Tage (≥ 30 °C) pro Jahr</small><strong>${ui.r(k.hh)} → ${ui.r(k.hz)}</strong></div>
+      </div>
+      <div class="nur-kind">
+        <p class="kind-satz">🔮 Wenn du groß bist (um 2050), ist es hier wahrscheinlich etwa <strong>${ui.r(k.mittel)} Grad wärmer</strong> als zu der Zeit, als deine Eltern Kinder waren.</p>
+        <p class="kind-satz">☀️ Richtig heiße Tage gibt es hier heute etwa ${Math.round(k.hh)} im Jahr – 2050 vielleicht ${Math.round(k.hz)}.</p>
+      </div>
+      <p class="hinweis-klein nur-profi">Szenario mit hohen Emissionen (nahe RCP8.5), ${k.modelle} Klimamodelle.</p>
+    </div>`;
   }
 
   async function ladeFrueher(sofort = false) {
@@ -894,14 +972,17 @@
         ladeSchnee();
         return;
       }
+      await grobVersprechen;
+      if (veraltet(o)) return;
       knopfZeigen(box, {
-        titel: 'Wetter seit 1940 laden',
+        titel: 'Genaue Daten seit 1940 laden',
         kindTitel: '🕰️ Zeitreise in die Vergangenheit starten',
+        vorher: grobFrueherHtml(await grobVersprechen),
         text: 'Tageswerte seit 1940 (ERA5) für diesen Ort.',
         punkte: WS.daten.kostenSchaetzung('frueher', 1),
         beiKlick: () => ladeFrueher(true),
       });
-      schneeKnopfZeigen();
+      schneeKnopfZeigen(await grobVersprechen);
       return;
     }
     ui.laden(box, 'Lade Wetterdaten seit 1940 …');
@@ -920,11 +1001,20 @@
     }
   }
 
-  function schneeKnopfZeigen() {
+  function schneeKnopfZeigen(g) {
     const box = $('#kind-schnee');
+    if (z.schnee) return; // genaue Daten sind schon da
+    const f = g && g.f;
+    const grobTeil = f ? `
+      <p class="kind-satz">Hier gibt es im Durchschnitt an etwa <strong>${Math.round(f.sh)} Tagen im Jahr</strong> richtig Schnee (mindestens 1 cm).
+        Früher, als deine Großeltern Kinder waren, waren es etwa ${Math.round(f.sf)} Tage.</p>
+      <p class="kind-satz"><strong>Der Schnee-Kalender</strong> – so oft schneit es hier normalerweise:</p>
+      ${schneeKalenderHtml(f.mf.map((x, i) => ({ flocken: x || 0, neuschnee: f.ms[i] || 0 })))}
+      <p class="hinweis-klein">≈ Grobe Werte aus einem vorberechneten Raster · Hell: Tage mit Flocken · Dunkel: Tage mit mindestens 1 cm</p>` : '';
     box.innerHTML = `
       <h3 class="spiel-titel">❄️ Schnee-Detektiv</h3>
-      <p>Wann hat es hier zuletzt geschneit – und wann schneit es wieder? Dafür schauen wir in die Wetter-Geschichte.</p>
+      ${grobTeil}
+      <p>${f ? 'Willst du wissen, wann es <strong>zuletzt</strong> geschneit hat und wann es <strong>wieder</strong> schneit?' : 'Wann hat es hier zuletzt geschneit – und wann schneit es wieder? Dafür schauen wir in die Wetter-Geschichte.'}</p>
       <button type="button" class="knopf lade-knopf">❄️ Schnee-Detektiv starten</button>`;
     box.querySelector('button').addEventListener('click', () => {
       box.innerHTML = '<p>❄️ Der Schnee-Detektiv sucht … das dauert beim ersten Mal ein bisschen.</p>';
@@ -946,6 +1036,20 @@
     }
   }
 
+  /** Schnee-Kalender: 12 Säulen (hell = Flocken, dunkel = mindestens 1 cm) */
+  function schneeKalenderHtml(kalender) {
+    const monate = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+    const maxTage = Math.max(1, ...kalender.map((k) => k.flocken));
+    const jetzt = new Date().getMonth();
+    return `<div class="schnee-kalender" role="img" aria-label="Schneetage pro Monat">
+      ${kalender.map((k, i) => `
+        <div class="schnee-monat${i === jetzt ? ' jetzt' : ''}" title="${monate[i]}: ${ui.r(k.flocken)} Tage mit Flocken, ${ui.r(k.neuschnee)} Tage mit ≥ 1 cm">
+          <span class="saeule" style="height:${Math.round((k.flocken / maxTage) * 100)}%"><span class="kern" style="height:${k.flocken ? Math.round((k.neuschnee / k.flocken) * 100) : 0}%"></span></span>
+          <small>${monate[i]}</small>
+        </div>`).join('')}
+    </div>`;
+  }
+
   function schneeZeigen() {
     const s = z.schnee;
     const box = $('#kind-schnee');
@@ -958,8 +1062,6 @@
       return n === 0 ? 'heute' : n === 1 ? 'gestern' : `am ${ui.datum(d)} (vor ${n} Tagen)`;
     };
     const wannSeit1940 = (d) => (d ? wann(d) : 'seit 1940 noch nie');
-    const monate = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-    const maxTage = Math.max(1, ...s.kalender.map((k) => k.flocken));
     const besterMonat = s.kalender.reduce((b, k, i) => (k.neuschnee > s.kalender[b].neuschnee ? i : b), 0);
 
     // Nächster Schnee: erst Vorhersage (16 Tage), dann Szenarien (35 Tage), sonst Kalender
@@ -987,13 +1089,7 @@
       <p class="kind-hinweis">${naechster}</p>
       <p class="kind-satz"><strong>Der Schnee-Kalender</strong> – so oft schneit es hier normalerweise
         (Durchschnitt 1991–2020, <em>keine</em> Vorhersage, denn so weit kann niemand das Wetter vorhersagen):</p>
-      <div class="schnee-kalender" role="img" aria-label="Schneetage pro Monat">
-        ${s.kalender.map((k, i) => `
-          <div class="schnee-monat${i === heute.getMonth() ? ' jetzt' : ''}" title="${monate[i]}: ${ui.r(k.flocken)} Tage mit Flocken, ${ui.r(k.neuschnee)} Tage mit ≥ 1 cm">
-            <span class="saeule" style="height:${Math.round((k.flocken / maxTage) * 100)}%"><span class="kern" style="height:${k.flocken ? Math.round((k.neuschnee / k.flocken) * 100) : 0}%"></span></span>
-            <small>${monate[i]}</small>
-          </div>`).join('')}
-      </div>
+      ${schneeKalenderHtml(s.kalender)}
       <p class="hinweis-klein">Hell: Tage mit Flocken · Dunkel: Tage mit mindestens 1 cm Neuschnee</p>
       ${s.kalender[besterMonat].neuschnee >= 0.5
         ? `<p class="kind-satz">Die besten Chancen auf richtigen Schnee gibt es hier im <strong>${['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][besterMonat]}</strong> – an etwa ${Math.round(s.kalender[besterMonat].neuschnee)} Tagen.</p>`
@@ -1105,9 +1201,12 @@
         if (z.jetzt) kinderJetztZeigen();
         return;
       }
+      await grobVersprechen;
+      if (veraltet(o)) return;
       knopfZeigen(box, {
-        titel: 'Klimaprojektion bis 2050 laden',
+        titel: 'Genaue Klimaprojektion bis 2050 laden',
         kindTitel: '🔮 Zeitreise in die Zukunft starten',
+        vorher: grobZukunftHtml(await grobVersprechen),
         text: `${alle ? 'Alle 7' : '3'} Klimamodelle, 1991–2050.`,
         punkte: WS.daten.kostenSchaetzung(alle ? 'zukunftAlle' : 'zukunft', 1),
         extra: `<label class="schalter-zeile nur-profi"><input type="checkbox" id="klima-alle" ${alle ? 'checked' : ''}>
