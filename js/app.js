@@ -371,7 +371,13 @@
   // ========================================================================
   let wetterKarte = null;
   function wetterkarteEinrichten() {
-    wetterKarte = WS.visuell.wetterkarte('karte-wetter', $('#karte-legende'), ort);
+    wetterKarte = WS.visuell.wetterkarte('karte-wetter', $('#karte-legende'), ort, {
+      el3d: $('#karte-wetter-3d'),
+      farbenEl: $('#karte-farben'),
+      zahlenEl: $('#karte-zahlen'),
+      knopf3d: $('#karte-3d'),
+      statusEl: $('#karte-status'),
+    });
     const knoepfe = document.querySelectorAll('.ebenen [data-ebene]');
     const markieren = () => knoepfe.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.ebene === wetterKarte.ebene())));
     knoepfe.forEach((b) => b.addEventListener('click', () => { wetterKarte.setzeEbene(b.dataset.ebene); markieren(); }));
@@ -388,7 +394,7 @@
       z.raster = r;
       wetterKarte.setzeDaten(r);
       if (z.jetzt) wetterKarte.setzeZeit(z.jetzt.alle.time[z.stunde]);
-      $('#karte-status').textContent = 'Raster aus 25 Punkten im Abstand von etwa 20 km. Die Pfeile zeigen, wohin der Wind weht.';
+      $('#karte-status').textContent = 'Raster aus 25 Punkten im Abstand von etwa 20 km. Tippe auf eine Fläche für alle Werte. Die Pfeile zeigen, wohin der Wind weht.';
     } catch (e) {
       $('#karte-status').textContent = '⚠️ ' + e.message;
     }
@@ -854,9 +860,50 @@
   // ========================================================================
   // 4. FRÜHER
   // ========================================================================
-  async function ladeFrueher() {
+  // ---- Teure Bereiche: erst auf Knopfdruck -------------------------------
+  // Open-Meteo erlaubt pro Gerät 10.000 Abrufpunkte am Tag. "Früher" und
+  // "2050" sind die teuersten Bereiche. Darum laden sie nur automatisch, wenn
+  // die Daten schon gespeichert sind (kostet nichts) – sonst erst nach Klick.
+  const TAGESKONTINGENT = 10000;
+  function anteil(punkte) {
+    return Math.max(1, Math.round((punkte / TAGESKONTINGENT) * 100));
+  }
+  function knopfZeigen(box, { titel, kindTitel, text, punkte, extra = '', beiKlick }) {
+    box.innerHTML = `
+      <div class="lade-knopf-box">
+        <button type="button" class="knopf lade-knopf">
+          <span class="nur-profi">${titel}</span><span class="nur-kind">${kindTitel}</span>
+        </button>
+        <p class="hinweis-klein nur-profi">${text} Kostet etwa ${punkte.toLocaleString('de-DE')} Abrufpunkte
+          (≈ ${anteil(punkte)} % des Tageskontingents bei Open-Meteo). Danach ist dieser Ort gespeichert und lädt sofort.</p>
+        ${extra}
+      </div>`;
+    box.querySelector('.lade-knopf').addEventListener('click', beiKlick);
+  }
+
+  async function ladeFrueher(sofort = false) {
     const o = ort;
     const box = $('#frueher-inhalt');
+    if (!sofort) {
+      // schon gespeichert? Dann ohne Kosten sofort anzeigen.
+      const f = await WS.daten.frueher(o, () => {}, { nurSpeicher: true }).catch(() => null);
+      if (veraltet(o)) return;
+      if (f) {
+        z.frueher = f;
+        frueherZeigen();
+        ladeSchnee();
+        return;
+      }
+      knopfZeigen(box, {
+        titel: 'Wetter seit 1940 laden',
+        kindTitel: '🕰️ Zeitreise in die Vergangenheit starten',
+        text: 'Tageswerte seit 1940 (ERA5) für diesen Ort.',
+        punkte: WS.daten.kostenSchaetzung('frueher', 1),
+        beiKlick: () => ladeFrueher(true),
+      });
+      schneeKnopfZeigen();
+      return;
+    }
     ui.laden(box, 'Lade Wetterdaten seit 1940 …');
     try {
       const f = await WS.daten.frueher(o, (fertig, gesamt) => {
@@ -869,8 +916,20 @@
       frueherZeigen();
       ladeSchnee();
     } catch (e) {
-      ui.fehler(box, e, ladeFrueher);
+      ui.fehler(box, e, () => ladeFrueher(true));
     }
+  }
+
+  function schneeKnopfZeigen() {
+    const box = $('#kind-schnee');
+    box.innerHTML = `
+      <h3 class="spiel-titel">❄️ Schnee-Detektiv</h3>
+      <p>Wann hat es hier zuletzt geschneit – und wann schneit es wieder? Dafür schauen wir in die Wetter-Geschichte.</p>
+      <button type="button" class="knopf lade-knopf">❄️ Schnee-Detektiv starten</button>`;
+    box.querySelector('button').addEventListener('click', () => {
+      box.innerHTML = '<p>❄️ Der Schnee-Detektiv sucht … das dauert beim ersten Mal ein bisschen.</p>';
+      ladeFrueher(true);
+    });
   }
 
   // ---- Schnee (Kinder): braucht die Daten seit 1940, Szenarien optional ----
@@ -1031,18 +1090,45 @@
   // ========================================================================
   // 5. ZUKUNFT 2050
   // ========================================================================
-  async function ladeZukunft() {
+  const alleKlimamodelle = () => localStorage.getItem('ws-klima-alle') === '1';
+
+  async function ladeZukunft(sofort = false) {
     const o = ort;
     const box = $('#zukunft-inhalt');
-    ui.laden(box, 'Lade 7 Klimamodelle bis 2050 …');
+    const alle = alleKlimamodelle();
+    if (!sofort) {
+      const zk = await WS.daten.zukunft(o, { nurSpeicher: true, alleModelle: alle }).catch(() => null);
+      if (veraltet(o)) return;
+      if (zk) {
+        z.zukunft = zk;
+        zukunftZeigen();
+        if (z.jetzt) kinderJetztZeigen();
+        return;
+      }
+      knopfZeigen(box, {
+        titel: 'Klimaprojektion bis 2050 laden',
+        kindTitel: '🔮 Zeitreise in die Zukunft starten',
+        text: `${alle ? 'Alle 7' : '3'} Klimamodelle, 1991–2050.`,
+        punkte: WS.daten.kostenSchaetzung(alle ? 'zukunftAlle' : 'zukunft', 1),
+        extra: `<label class="schalter-zeile nur-profi"><input type="checkbox" id="klima-alle" ${alle ? 'checked' : ''}>
+          Alle 7 Klimamodelle verwenden (breitere Spannweite, etwa doppelt so teuer)</label>`,
+        beiKlick: () => ladeZukunft(true),
+      });
+      $('#klima-alle').addEventListener('change', (e) => {
+        localStorage.setItem('ws-klima-alle', e.target.checked ? '1' : '0');
+        ladeZukunft(); // Text und Kosten aktualisieren (oder Gespeichertes zeigen)
+      });
+      return;
+    }
+    ui.laden(box, `Lade ${alle ? '7' : '3'} Klimamodelle bis 2050 …`);
     try {
-      const zk = await WS.daten.zukunft(o);
+      const zk = await WS.daten.zukunft(o, { alleModelle: alle });
       if (veraltet(o)) return;
       z.zukunft = zk;
       zukunftZeigen();
       if (z.jetzt) kinderJetztZeigen(); // Freibad-Hinweis kennt jetzt die heißen Tage
     } catch (e) {
-      ui.fehler(box, e, ladeZukunft);
+      ui.fehler(box, e, () => ladeZukunft(true));
     }
   }
 
@@ -1055,7 +1141,7 @@
     box.innerHTML = `
       <div class="kennzahlen nur-profi">
         <div class="kennzahl"><small>Erwärmung 2041–2050 vs. 1991–2020 (Mittel der Modelle)</small><strong>+${ui.r(e.mittel)} °C</strong></div>
-        <div class="kennzahl"><small>Spannweite der 7 Modelle</small><strong>+${ui.r(e.min)} bis +${ui.r(e.max)} °C</strong></div>
+        <div class="kennzahl"><small>Spannweite der ${zk.modelle.length} Modelle</small><strong>+${ui.r(e.min)} bis +${ui.r(e.max)} °C</strong></div>
         <div class="kennzahl"><small>Heiße Tage (≥ 30 °C) pro Jahr, 1991–2020</small><strong>${ui.r(h.heute)}</strong></div>
         <div class="kennzahl"><small>Heiße Tage pro Jahr, 2041–2050</small><strong>${ui.r(h.zukunft)}</strong></div>
       </div>
@@ -1074,7 +1160,8 @@
             Diese Daten zeigen <strong>nur ein Szenario mit hohen Emissionen</strong> (nahe RCP8.5).
             Mit weniger Emissionen fiele die Erwärmung geringer aus – das kann die API aber nicht berechnen.</p>
           <p><strong>2. Modellunterschiede:</strong> Jedes Klimamodell bildet Wolken, Ozeane und Böden etwas anders ab.
-            Die Spannweite der 7 Linien zeigt diese Unsicherheit.</p>
+            Die Spannweite der ${zk.modelle.length} Linien zeigt diese Unsicherheit.
+            ${zk.modelle.length < 7 ? 'Standardmäßig werden 3 der 7 verfügbaren Modelle geladen, um das Abrufkontingent zu schonen.' : ''}</p>
           <p><strong>3. Natürliche Schwankungen:</strong> Auch ohne Klimawandel gibt es warme und kalte Jahre.
             Darum sind die Linien zackig – sie sagen <em>Trends</em> voraus, nicht das Wetter an einem bestimmten Tag.</p>
           <p><strong>Warum nicht bis 2100?</strong> Die Klima-API von Open-Meteo reicht nur bis 2050.

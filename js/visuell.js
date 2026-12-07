@@ -193,7 +193,7 @@ WS.visuell = (() => {
   }
 
   // ========================================================================
-  // PROFI: WETTERKARTE MIT EBENEN
+  // PROFI: WETTERKARTE MIT EBENEN (2D) UND SÄULEN-ANSICHT (3D)
   // ========================================================================
   const EBENEN = {
     temperatur: { name: 'Temperatur', feld: 'temperature_2m', einheit: '°C', skala: [-15, 35] },
@@ -214,28 +214,67 @@ WS.visuell = (() => {
     const b = h(f2);
     return `rgb(${a.map((x, i) => Math.round(x + (b[i] - x) * t)).join(',')})`;
   }
-  function farbe(ebene, wert, [min, max] = EBENEN[ebene].skala) {
+  /** Wo liegt ein Wert auf der Skala? 0 = unten, 1 = oben */
+  function stelle(wert, [min, max]) {
+    return Math.min(1, Math.max(0, (wert - min) / (max - min || 1)));
+  }
+  function farbe(ebene, wert, skala = EBENEN[ebene].skala) {
     const v = VERLAEUFE[ebene];
-    const t = Math.min(1, Math.max(0, (wert - min) / (max - min))) * (v.length - 1);
+    const t = stelle(wert, skala) * (v.length - 1);
     const i = Math.min(v.length - 2, Math.floor(t));
     return mischen(v[i], v[i + 1], t - i);
   }
 
-  /** Erstellt die Karte einmalig; gibt ein Objekt zum Aktualisieren zurück */
-  function wetterkarte(elementId, legendeEl, ort) {
-    const k = WS.orte.karte(elementId, ort, 9);
-    k.options.zoomSnap = 0.25; // feinere Zoomstufen, damit das Raster die Karte gut ausfüllt
+  // Grundkarte: OpenStreetMap (ohne API-Schlüssel). Damit sie nicht mit den
+  // Wetterfarben konkurriert, wird sie per Filter grau und hell dargestellt
+  // (2D: CSS-Filter in style.css, 3D: raster-saturation unten).
+  const GRUNDKARTE = {
+    kacheln: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+    quelle: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
+  };
+  // 3D-Bibliothek: wird erst geladen, wenn jemand die 3D-Ansicht einschaltet
+  const MAPLIBRE = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl';
+  const SCHRAEG = { pitch: 55, bearing: -20 };
+
+  function maplibreLaden() {
+    if (window.maplibregl) return Promise.resolve();
+    return new Promise((fertig, fehler) => {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = MAPLIBRE + '.css';
+      document.head.appendChild(css);
+      const js = document.createElement('script');
+      js.src = MAPLIBRE + '.js';
+      js.onload = fertig;
+      js.onerror = () => fehler(new Error('Die 3D-Ansicht konnte nicht geladen werden (keine Verbindung zu unpkg.com).'));
+      document.head.appendChild(js);
+    });
+  }
+
+  /**
+   * Erstellt die Wetterkarte einmalig; gibt ein Objekt zum Aktualisieren zurück.
+   * bedienung: { el3d, farbenEl, zahlenEl, knopf3d, statusEl } – alles optional
+   */
+  function wetterkarte(elementId, legendeEl, ort, bedienung = {}) {
+    const el2d = document.getElementById(elementId);
+    const k = L.map(el2d, { scrollWheelZoom: false, zoomSnap: 0.25 }).setView([ort.lat, ort.lon], 9);
+    L.tileLayer(GRUNDKARTE.kacheln[0], { maxZoom: 18, attribution: GRUNDKARTE.quelle }).addTo(k);
     const schicht = L.layerGroup().addTo(k);
-    const mitte = L.circleMarker([ort.lat, ort.lon], { radius: 5, color: '#1b1b1b', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(k);
+    const mitte = L.circleMarker([ort.lat, ort.lon], { radius: 6, color: '#1b1b1b', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(k);
+
     let daten = null;
     let ebene = localStorage.getItem('ws-karten-ebene') || 'temperatur';
     let zeitpunkt = null;
-
     let kacheln = []; // je Rasterpunkt: { rechteck, marke, punkt }
-
-    // Farbskala passend zu den Werten der Umgebung (alle 7 Tage), damit auch
-    // 1–2 Grad Unterschied sichtbar werden. Bleibt beim Schieben gleich → vergleichbar.
     let skalen = {};
+    let legendeFuer = null;
+    let zeigeFarben = localStorage.getItem('ws-karte-farben') !== '0';
+    let zeigeZahlen = localStorage.getItem('ws-karte-zahlen') !== '0';
+    let mitteOrt = { lat: ort.lat, lon: ort.lon };
+
+    // ---- Farbskala passend zu den Werten der Umgebung (alle 7 Tage) ----
+    // So werden auch 1–2 Grad Unterschied sichtbar. Sie bleibt beim Schieben
+    // gleich, damit Farben über die Zeit vergleichbar sind.
     function skalenBerechnen() {
       skalen = {};
       for (const [name, e] of Object.entries(EBENEN)) {
@@ -253,7 +292,41 @@ WS.visuell = (() => {
       }
     }
 
-    /** Legt die 25 Kacheln und Beschriftungen EINMAL an (bei neuen Daten) */
+    const index = () => Math.max(0, daten.zeit.indexOf(zeitpunkt));
+    const richtungVon = (grad) => ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(((grad ?? 0) % 360) / 45) % 8];
+
+    /** Schild-Text eines Punkts für die aktuelle Ebene */
+    function schild(p, i) {
+      const e = EBENEN[ebene];
+      const wert = p.h[e.feld][i];
+      if (wert === null || wert === undefined) return '';
+      // Wind: Pfeil zeigt, WOHIN der Wind weht (Richtung + 180°)
+      const pfeil = ebene === 'wind'
+        ? `<span class="pfeil" style="transform:rotate(${(p.h.wind_direction_10m[i] + 180) % 360}deg)">↑</span>`
+        : '';
+      const text = ebene === 'temperatur' ? Math.round(wert) + '°' : ebene === 'niederschlag' ? WS.ui.r(wert) : Math.round(wert);
+      return `<span class="schild">${pfeil}${text}</span>`;
+    }
+
+    /** Alle Werte eines Rasterpunkts zur gewählten Stunde (für Popups) */
+    function punktInfo(p) {
+      const i = index();
+      const h = p.h;
+      const entfernung = Math.round(k.distance([mitteOrt.lat, mitteOrt.lon], [p.lat, p.lon]) / 1000);
+      const lage = entfernung < 2 ? 'gewählter Ort' : `${entfernung} km vom gewählten Ort`;
+      return `<div class="punkt-info">
+        <strong>${WS.ui.uhrzeit(daten.zeit[i])} Uhr · ${lage}</strong>
+        <dl>
+          <dt>Temperatur</dt><dd>${WS.ui.r(h.temperature_2m[i])} °C</dd>
+          <dt>Niederschlag</dt><dd>${WS.ui.r(h.precipitation[i])} mm/h</dd>
+          <dt>Wind</dt><dd>${Math.round(h.wind_speed_10m[i])} km/h aus ${richtungVon(h.wind_direction_10m[i])}</dd>
+        </dl>
+        <small>${p.lat.toFixed(2)}° N, ${p.lon.toFixed(2)}° O</small>
+      </div>`;
+    }
+
+    // =================== 2D (Leaflet) ===================
+    /** Legt die 25 Kacheln und Schilder EINMAL an (bei neuen Daten) */
     function aufbauen() {
       schicht.clearLayers();
       kacheln = [];
@@ -262,12 +335,12 @@ WS.visuell = (() => {
       daten.punkte.forEach((p) => {
         const rechteck = L.rectangle(
           [[p.lat - dLat / 2, p.lon - dLon / 2], [p.lat + dLat / 2, p.lon + dLon / 2]],
-          { stroke: false, fillOpacity: 0.62 }
+          { color: '#ffffff', weight: 1, opacity: 0.8, fillOpacity: 0.45 }
         ).addTo(schicht);
         rechteck.on('click', (ev) => L.popup({ maxWidth: 240 }).setLatLng(ev.latlng).setContent(punktInfo(p)).openOn(k));
         const marke = L.marker([p.lat, p.lon], {
           interactive: false, keyboard: false,
-          icon: L.divIcon({ className: 'raster-wert', html: '', iconSize: [48, 18], iconAnchor: [24, 9] }),
+          icon: L.divIcon({ className: 'raster-wert', html: '', iconSize: [56, 22], iconAnchor: [28, 11] }),
         }).addTo(schicht);
         kacheln.push({ rechteck, marke, punkt: p });
       });
@@ -279,54 +352,32 @@ WS.visuell = (() => {
 
     /** Ausschnitt so wählen, dass das ganze Raster zu sehen ist (nur wenn sichtbar) */
     function einpassen() {
-      if (!k.getContainer().offsetWidth) return; // versteckt → später
+      if (dreiD.an) return dreiD.einpassen();
+      if (!el2d.offsetWidth) return; // versteckt → später
       k.invalidateSize({ pan: false });
       if (kacheln.length) k.fitBounds(L.featureGroup(kacheln.map((x) => x.rechteck)).getBounds(), { padding: [8, 8], animate: false });
-    }
-
-    /** Steckbrief eines Rasterpunkts zur gewählten Stunde */
-    function punktInfo(p) {
-      const i = Math.max(0, daten.zeit.indexOf(zeitpunkt));
-      const h = p.h;
-      const entfernung = Math.round(k.distance(mitte.getLatLng(), [p.lat, p.lon]) / 1000);
-      const richtung = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(((h.wind_direction_10m[i] ?? 0) % 360) / 45) % 8];
-      const lage = entfernung < 2 ? 'gewählter Ort' : `${entfernung} km vom gewählten Ort`;
-      return `<div class="punkt-info">
-        <strong>${WS.ui.uhrzeit(daten.zeit[i])} Uhr · ${lage}</strong>
-        <dl>
-          <dt>Temperatur</dt><dd>${WS.ui.r(h.temperature_2m[i])} °C</dd>
-          <dt>Niederschlag</dt><dd>${WS.ui.r(h.precipitation[i])} mm/h</dd>
-          <dt>Wind</dt><dd>${Math.round(h.wind_speed_10m[i])} km/h aus ${richtung}</dd>
-        </dl>
-        <small>${p.lat.toFixed(2)}° N, ${p.lon.toFixed(2)}° O</small>
-      </div>`;
     }
 
     /** Aktualisiert nur Farben und Zahlen – schnell genug für den Zeitschieber */
     function zeichnen() {
       if (!daten || !kacheln.length) return;
-      const i = Math.max(0, daten.zeit.indexOf(zeitpunkt));
+      const i = index();
       const e = EBENEN[ebene];
       kacheln.forEach(({ rechteck, marke, punkt: p }) => {
         const wert = p.h[e.feld][i];
+        const leer = wert === null || wert === undefined;
+        rechteck.setStyle({
+          fillColor: leer ? '#fff' : farbe(ebene, wert, skalen[ebene]),
+          fillOpacity: zeigeFarben && !leer ? 0.45 : 0,
+          opacity: zeigeFarben ? 0.8 : 0,
+        });
         const el = marke.getElement();
-        if (wert === null || wert === undefined) {
-          rechteck.setStyle({ fillOpacity: 0 });
-          if (el) el.textContent = '';
-          return;
-        }
-        rechteck.setStyle({ fillColor: farbe(ebene, wert, skalen[ebene]), fillOpacity: 0.62 });
-        // Wind: Pfeil zeigt, WOHIN der Wind weht (Richtung + 180°)
-        const pfeil = ebene === 'wind'
-          ? `<span class="pfeil" style="transform:rotate(${(p.h.wind_direction_10m[i] + 180) % 360}deg)">↑</span>`
-          : '';
-        const text = ebene === 'temperatur' ? Math.round(wert) + '°' : ebene === 'niederschlag' ? WS.ui.r(wert) : Math.round(wert);
-        if (el) el.innerHTML = pfeil + text;
+        if (el) el.innerHTML = zeigeZahlen ? schild(p, i) : '';
       });
       legendeZeichnen();
+      if (dreiD.an) dreiD.zeichnen();
     }
 
-    let legendeFuer = null;
     function legendeZeichnen() {
       if (legendeFuer === ebene) return; // Legende ändert sich nur mit der Ebene
       legendeFuer = ebene;
@@ -336,7 +387,179 @@ WS.visuell = (() => {
         <span>${min} ${esc(e.einheit)}</span>
         <span class="verlauf" style="background:linear-gradient(90deg,${VERLAEUFE[ebene].join(',')})"></span>
         <span>${max} ${esc(e.einheit)}</span>
-        <span class="leise">· Skala passt sich der Umgebung an</span>`;
+        <span class="leise">· Skala passt sich der Umgebung an${dreiD.an ? ' · Säulenhöhe = Wert' : ''}</span>`;
+    }
+
+    // =================== 3D (MapLibre, schräge Säulen) ===================
+    const dreiD = {
+      an: false,
+      karte: null,
+      marken: [],
+
+      async einschalten() {
+        if (!bedienung.el3d) return;
+        await maplibreLaden();
+        this.an = true;
+        el2d.hidden = true;
+        bedienung.el3d.hidden = false;
+        if (!this.karte) await this.erstellen();
+        this.karte.resize();
+        this.markenBauen();
+        this.einpassen();
+        legendeFuer = null;
+        zeichnen();
+      },
+
+      ausschalten() {
+        this.an = false;
+        if (bedienung.el3d) bedienung.el3d.hidden = true;
+        el2d.hidden = false;
+        legendeFuer = null;
+        einpassen();
+        zeichnen();
+      },
+
+      async erstellen() {
+        const m = new maplibregl.Map({
+          container: bedienung.el3d,
+          style: {
+            version: 8,
+            sources: { grund: { type: 'raster', tiles: GRUNDKARTE.kacheln, tileSize: 256, attribution: GRUNDKARTE.quelle } },
+            layers: [{
+              id: 'grund', type: 'raster', source: 'grund',
+              paint: { 'raster-saturation': -1, 'raster-brightness-min': 0.25, 'raster-contrast': -0.25, 'raster-opacity': 0.85 },
+            }],
+          },
+          center: [mitteOrt.lon, mitteOrt.lat],
+          zoom: 8,
+          ...SCHRAEG,
+          cooperativeGestures: true, // Seite scrollt normal weiter; Karte mit Strg/zwei Fingern bewegen
+          attributionControl: { compact: true },
+        });
+        m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
+        // Nur auf die Kartenbeschreibung warten – nicht auf alle Kacheln (das kann dauern)
+        if (!m.isStyleLoaded()) await new Promise((fertig) => m.once('style.load', fertig));
+        m.addSource('saeulen', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        m.addLayer({
+          id: 'saeulen', type: 'fill-extrusion', source: 'saeulen',
+          paint: {
+            'fill-extrusion-color': ['get', 'farbe'],
+            'fill-extrusion-height': ['get', 'hoehe'],
+            'fill-extrusion-base': 0,
+            'fill-extrusion-opacity': 0.88,
+          },
+        });
+        m.on('click', 'saeulen', (e) => {
+          const p = daten && daten.punkte[e.features[0].properties.nr];
+          if (p) new maplibregl.Popup({ maxWidth: '240px' }).setLngLat(e.lngLat).setHTML(punktInfo(p)).addTo(m);
+        });
+        m.on('mouseenter', 'saeulen', () => (m.getCanvas().style.cursor = 'pointer'));
+        m.on('mouseleave', 'saeulen', () => (m.getCanvas().style.cursor = ''));
+        this.karte = m;
+      },
+
+      /** Zahlen-Schilder als HTML über der Karte (bleiben auch schräg gut lesbar) */
+      markenBauen() {
+        this.marken.forEach((x) => x.remove());
+        this.marken = [];
+        if (!daten || !this.karte) return;
+        this.marken = daten.punkte.map((p) => {
+          const el = document.createElement('div');
+          el.className = 'raster-wert';
+          return new maplibregl.Marker({ element: el, anchor: 'top' }).setLngLat([p.lon, p.lat]).addTo(this.karte);
+        });
+      },
+
+      einpassen() {
+        if (!this.karte || !daten) return;
+        const { lat: dLat, lon: dLon } = daten.schritt;
+        const lats = daten.punkte.map((p) => p.lat);
+        const lons = daten.punkte.map((p) => p.lon);
+        this.karte.fitBounds(
+          [[Math.min(...lons) - dLon / 2, Math.min(...lats) - dLat / 2], [Math.max(...lons) + dLon / 2, Math.max(...lats) + dLat / 2]],
+          { padding: 10, duration: 0, ...SCHRAEG }
+        );
+        // In der Schrägansicht wirkt der Ausschnitt sonst zu klein → etwas näher heran
+        this.karte.jumpTo({ zoom: this.karte.getZoom() + 0.3 });
+      },
+
+      /** Säulen: Grundfläche 70 % der Kachel, Höhe nach Wert (bis 20 km – gut sichtbar) */
+      zeichnen() {
+        if (!this.karte || !daten || !this.karte.getSource('saeulen')) return;
+        const i = index();
+        const e = EBENEN[ebene];
+        const { lat: dLat, lon: dLon } = daten.schritt;
+        const features = [];
+        daten.punkte.forEach((p, nr) => {
+          const wert = p.h[e.feld][i];
+          if (wert === null || wert === undefined) return;
+          const a = dLat * 0.35;
+          const b = dLon * 0.35;
+          features.push({
+            type: 'Feature',
+            properties: {
+              nr,
+              farbe: farbe(ebene, wert, skalen[ebene]),
+              hoehe: 500 + stelle(wert, skalen[ebene] || e.skala) * 20000,
+            },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [[[p.lon - b, p.lat - a], [p.lon + b, p.lat - a], [p.lon + b, p.lat + a], [p.lon - b, p.lat + a], [p.lon - b, p.lat - a]]],
+            },
+          });
+        });
+        this.karte.getSource('saeulen').setData({ type: 'FeatureCollection', features });
+        this.marken.forEach((mk, nr) => {
+          mk.getElement().innerHTML = zeigeZahlen ? schild(daten.punkte[nr], i) : '';
+        });
+      },
+
+      ortWechseln() {
+        this.marken.forEach((x) => x.remove());
+        this.marken = [];
+        if (this.karte && this.karte.getSource('saeulen')) {
+          this.karte.getSource('saeulen').setData({ type: 'FeatureCollection', features: [] });
+          this.karte.jumpTo({ center: [mitteOrt.lon, mitteOrt.lat] });
+        }
+      },
+    };
+
+    // ---- Bedienelemente: Farben / Zahlen / 3D ----
+    const { farbenEl, zahlenEl, knopf3d, statusEl } = bedienung;
+    if (farbenEl) {
+      farbenEl.checked = zeigeFarben;
+      farbenEl.addEventListener('change', () => {
+        zeigeFarben = farbenEl.checked;
+        localStorage.setItem('ws-karte-farben', zeigeFarben ? '1' : '0');
+        zeichnen();
+      });
+    }
+    if (zahlenEl) {
+      zahlenEl.checked = zeigeZahlen;
+      zahlenEl.addEventListener('change', () => {
+        zeigeZahlen = zahlenEl.checked;
+        localStorage.setItem('ws-karte-zahlen', zeigeZahlen ? '1' : '0');
+        zeichnen();
+      });
+    }
+    if (knopf3d) {
+      knopf3d.addEventListener('click', async () => {
+        if (dreiD.an) {
+          dreiD.ausschalten();
+          knopf3d.setAttribute('aria-pressed', 'false');
+          return;
+        }
+        knopf3d.disabled = true;
+        try {
+          await dreiD.einschalten();
+          knopf3d.setAttribute('aria-pressed', 'true');
+        } catch (e) {
+          if (statusEl) statusEl.textContent = '⚠️ ' + e.message;
+          dreiD.ausschalten();
+        } finally {
+          knopf3d.disabled = false;
+        }
+      });
     }
 
     return {
@@ -344,15 +567,22 @@ WS.visuell = (() => {
       einpassen: () => einpassen(),
       ebenen: EBENEN,
       ebene: () => ebene,
-      setzeDaten(d) { daten = d; aufbauen(); zeichnen(); },
+      setzeDaten(d) {
+        daten = d;
+        aufbauen();
+        if (dreiD.an) { dreiD.markenBauen(); dreiD.einpassen(); }
+        zeichnen();
+      },
       setzeEbene(e) { ebene = e; localStorage.setItem('ws-karten-ebene', e); zeichnen(); },
       setzeZeit(t) { if (t !== zeitpunkt) { zeitpunkt = t; zeichnen(); } },
       setzeOrt(o) {
         daten = null;
         kacheln = [];
+        mitteOrt = { lat: o.lat, lon: o.lon };
         schicht.clearLayers();
         mitte.setLatLng([o.lat, o.lon]);
         k.setView([o.lat, o.lon], 9);
+        dreiD.ortWechseln();
       },
     };
   }

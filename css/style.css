@@ -601,9 +601,15 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
 }
 .ebenen button[aria-pressed="true"] { background: var(--akzent); color: #fff; border-color: var(--akzent); }
 .karte.karte-wetter { margin-top: 0; height: 300px; }
-.raster-wert {
-  font-size: .75rem; font-weight: 600; text-align: center; color: #1b1b1b;
-  text-shadow: 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap; line-height: 18px;
+/* Werte als helle Schilder – auf jedem Untergrund lesbar */
+.raster-wert { display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.raster-wert .schild {
+  display: inline-flex; align-items: center; gap: 2px;
+  background: rgba(255, 255, 255, .92); color: #1b1b1b;
+  border: 1px solid rgba(0, 0, 0, .12); border-radius: 999px;
+  padding: 1px 7px; font-size: .78rem; font-weight: 700; line-height: 18px;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
 }
 .raster-wert .pfeil { display: inline-block; margin-right: 2px; font-weight: 700; }
 .karten-legende { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--text-leise); margin-top: .4rem; }
@@ -698,3 +704,29 @@ body.modus-kind.wetter-nacht    { --kopf: #2b3a67; --akzent: #3d55a3; }
   .zeitschieber { padding-bottom: 1.2rem; }
   .zs-kopf { font-size: .9rem; }
 }
+
+/* ---- Teure Bereiche: Laden auf Knopfdruck ---- */
+.lade-knopf-box { padding: 1rem 0; }
+.lade-knopf { font-size: 1rem; }
+.lade-knopf-box .hinweis-klein { max-width: 60ch; margin-top: .6rem; }
+
+/* ---- Wetterkarte: Werkzeugleiste ---- */
+.karten-werkzeuge { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.karten-werkzeuge .ebenen { margin-bottom: 0; }
+.ansicht { display: flex; gap: .75rem; align-items: center; font-size: .9rem; }
+.ansicht label { display: inline-flex; gap: .3rem; align-items: center; cursor: pointer; min-height: 40px; }
+.ansicht input { width: 18px; height: 18px; accent-color: var(--akzent); }
+#karte-3d {
+  font: inherit; font-weight: 700; min-height: 40px; min-width: 48px; cursor: pointer;
+  background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); border-radius: var(--radius);
+}
+#karte-3d[aria-pressed="true"] { background: var(--akzent); color: #fff; border-color: var(--akzent); }
+#karte-3d:disabled { opacity: .6; cursor: progress; }
+.maplibregl-popup-content { font-family: var(--schrift); }
+
+/* Grundkarte der Wetterkarte grau und hell – die Wetterfarben stehen im Vordergrund */
+.karte-wetter .leaflet-tile-pane { filter: grayscale(1) brightness(1.12) contrast(.8); opacity: .8; }
+.karten-legende { flex-wrap: wrap; }
+.karten-legende > span:not(.verlauf) { white-space: nowrap; }
+.karten-legende .verlauf { min-width: 80px; }
+.karten-legende .leise { flex-basis: 100%; }

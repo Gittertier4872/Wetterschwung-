@@ -229,3 +229,15 @@ Wird das abgelehnt, zeigt sie **Berlin**. Danach gilt immer der zuletzt gewählt
 - Animationen nur über transform/opacity, pausieren außerhalb des Bildes und im Hintergrund-Tab, still bei „Bewegung reduzieren“.
 - Beim Schieben werden Karte, Liste und Diagramm nur aktualisiert, nicht neu gebaut: gemessen ~2 ms pro Schritt (Budget 16,7 ms).
 - Versionsnummer (`?v=`) an Skripten/CSS, damit nach einem Update keine alten Dateien aus dem Browser-Speicher kommen. **Bei jeder Änderung hochzählen.**
+
+## 13. Kontingent schonen & Wetterkarte überarbeitet (Dez. 2026)
+
+**Problem:** Nach 1–2 neuen Orten pro Stunde war das Open-Meteo-Kontingent für Archiv/Klima leer (Limit pro Gerät: 600/Min., 5.000/Std., 10.000/Tag).
+- **2050 ~4× billiger:** standardmäßig 3 von 7 Klimamodellen (EC-Earth3P-HR, MPI-ESM1-2-XR, CMCC-CM2-VHR4), Zeitraum 1991–2050 statt 1950–2050 (≈ 950 statt ≈ 3.700 Punkte). Alle 7 Modelle optional per Häkchen (≈ 2.200).
+- **Früher und 2050 auf Knopfdruck:** automatisch nur, wenn schon gespeichert (`holen(..., {nurSpeicher: true})` kostet nichts). Der Knopf nennt die Kosten in % des Tageskontingents. Kinder: „Zeitreise starten“ und „Schnee-Detektiv starten“.
+- Kostenloses Open-Meteo nur nicht-kommerziell; für kommerzielle Nutzung bräuchte es einen API-Schlüssel auf einem Server (in `.env`, nie im Code).
+
+**Wetterkarte**
+- Grundkarte: OpenStreetMap, grau und aufgehellt (CSS-Filter). CARTO wurde verworfen, weil es inzwischen einen API-Schlüssel verlangt.
+- Werte als helle Schilder, halbtransparente Flächen mit Rasterlinien, Schalter „Farben“ und „Zahlen“.
+- 3D-Säulenansicht (MapLibre GL, wird erst beim Einschalten geladen): Säulenhöhe = Wert, schräge Ansicht, Klick auf eine Säule zeigt alle Werte, läuft mit dem Zeitschieber mit.

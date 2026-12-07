@@ -160,7 +160,9 @@ WS.api = (() => {
    * Holt Daten von einer Open-Meteo-API.
    * @param {string} api        z. B. 'forecast', 'ensemble'
    * @param {object} parameter  Abfrage-Parameter
-   * @param {object} optionen   { gueltigMin } überschreibt die Speicherdauer
+   * @param {object} optionen   { gueltigMin } überschreibt die Speicherdauer,
+   *                            { nurSpeicher: true } holt NICHTS aus dem Netz:
+   *                            liefert null, wenn die Daten noch nicht gespeichert sind
    * @returns {Promise<object>} die Antwort als JavaScript-Objekt
    */
   async function holen(api, parameter, optionen = {}) {
@@ -178,6 +180,8 @@ WS.api = (() => {
       speicher.set(url, gespeichert);
       return gespeichert.daten;
     }
+
+    if (optionen.nurSpeicher) return null; // kostet nichts – nur nachgesehen
 
     // 3. Wirklich abrufen – pro API nacheinander (Warteschlange),
     //    damit das gemeldete Restkontingent immer aktuell ist.

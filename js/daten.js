@@ -321,7 +321,7 @@ WS.daten = (() => {
    * bleiben 30 Tage gespeichert; nur das aktuelle Jahr wird täglich neu geholt.
    * @param fortschritt  wird mit (fertig, gesamt) aufgerufen
    */
-  async function archivSeit1940(ort, fortschritt = () => {}) {
+  async function archivSeit1940(ort, fortschritt = () => {}, nurSpeicher = false) {
     const ende = vorTagen(6); // ERA5 hat ca. 5 Tage Verzögerung
     const jahr = Number(ende.slice(0, 4));
     const stuecke = [
@@ -338,8 +338,9 @@ WS.daten = (() => {
       const d = await WS.api.holen(
         'archive',
         { latitude: ort.lat, longitude: ort.lon, timezone: 'auto', start_date: s.start, end_date: s.ende, daily: FRUEHER_WERTE },
-        { gueltigMin: s.gueltigMin }
+        { gueltigMin: s.gueltigMin, nurSpeicher }
       );
+      if (!d) return null; // noch nicht gespeichert (nur bei nurSpeicher)
       daily.time.push(...d.daily.time);
       FRUEHER_WERTE.forEach((w) => daily[w].push(...d.daily[w]));
       fortschritt(++fertig, stuecke.length);
@@ -347,8 +348,10 @@ WS.daten = (() => {
     return { daily };
   }
 
-  async function frueher(ort, fortschritt) {
-    const d = await archivSeit1940(ort, fortschritt);
+  /** optionen.nurSpeicher: nur liefern, wenn schon gespeichert (sonst null) */
+  async function frueher(ort, fortschritt, optionen = {}) {
+    const d = await archivSeit1940(ort, fortschritt, optionen.nurSpeicher);
+    if (!d) return null;
     const ende = d.daily.time[d.daily.time.length - 1];
     const t = d.daily.time;
     const mittel = d.daily.temperature_2m_mean;
@@ -515,18 +518,30 @@ WS.daten = (() => {
     'EC_Earth3P_HR', 'MPI_ESM1_2_XR', 'NICAM16_8S',
   ];
 
-  async function zukunft(ort) {
+  // Sparsame Auswahl: 3 der 7 Modelle aus drei verschiedenen Modellfamilien
+  // (Europa, Deutschland, Italien). Kosten ≈ Variablen × Tage × Modelle –
+  // 3 Modelle ab 1991 kosten etwa ein Viertel von 7 Modellen ab 1950.
+  const KLIMA_STANDARD = ['EC_Earth3P_HR', 'MPI_ESM1_2_XR', 'CMCC_CM2_VHR4'];
+
+  /**
+   * Klimaprojektion bis 2050.
+   * optionen.alleModelle: alle 7 statt 3 Modelle (genauere Spannweite, teurer)
+   * optionen.nurSpeicher: nur liefern, wenn schon gespeichert (sonst null)
+   */
+  async function zukunft(ort, optionen = {}) {
+    const auswahl = optionen.alleModelle ? KLIMA_MODELLE : KLIMA_STANDARD;
     const d = await WS.api.holen('climate', {
       latitude: ort.lat,
       longitude: ort.lon,
-      start_date: '1950-01-01',
+      start_date: '1991-01-01', // Bezugszeitraum 1991–2020 – frühere Jahre zeigt "Früher" mit Messdaten
       end_date: '2050-12-31',
-      models: KLIMA_MODELLE,
+      models: auswahl,
       daily: ['temperature_2m_mean', 'temperature_2m_max'],
-    });
+    }, { nurSpeicher: optionen.nurSpeicher });
+    if (!d) return null;
     const t = d.daily.time;
 
-    const modelle = KLIMA_MODELLE.map((m) => {
+    const modelle = auswahl.map((m) => {
       const mittel = d.daily[`temperature_2m_mean_${m}`] || [];
       const max = d.daily[`temperature_2m_max_${m}`] || [];
       const jahre = {};
@@ -574,7 +589,7 @@ WS.daten = (() => {
   // Die genaue Formel ist nicht veröffentlicht – das hier ist nur eine Schätzung.
   // ========================================================================
   function kostenSchaetzung(bereich, anzahlOrte) {
-    const proOrt = { jetzt: 1.5, szenarien: 190, genauigkeit: 40, frueher: 1150, zukunft: 3500 }; // gemessen bzw. hochgerechnet (X-RateLimit-Cost)
+    const proOrt = { jetzt: 1.5, szenarien: 190, genauigkeit: 40, frueher: 1150, zukunft: 950, zukunftAlle: 2200 }; // gemessen bzw. hochgerechnet (X-RateLimit-Cost)
     return Math.round((proOrt[bereich] || 1) * anzahlOrte);
   }
 
@@ -586,6 +601,8 @@ WS.daten = (() => {
     ensembleRoh,
     szenarien,
     PRUEF_MODELLE,
+    KLIMA_STANDARD,
+    KLIMA_MODELLE,
     genauigkeit,
     gewichteAusGenauigkeit,
     frueher,
